@@ -1,0 +1,9 @@
+{
+  "apiVersion": 2,
+  "id": "example/chat-bg-lines",
+  "name": "线条背景",
+  "version": "1.0.0",
+  "slots": ["chat.background"],
+  "permissions": ["ui"],
+  "entry": "ui.js"
+}
