@@ -1,0 +1,11 @@
+{
+  "apiVersion": 3,
+  "id": "example/repeat-guard",
+  "name": "重复工具调用提醒",
+  "version": "1.0.0",
+  "permissions": [
+    "tool.result",
+    "turn.settled"
+  ],
+  "entry": "mod.mjs"
+}

@@ -1,0 +1,24 @@
+{
+  "apiVersion": 3,
+  "id": "example/verify-before-stop",
+  "name": "改后必验门禁",
+  "version": "1.0.0",
+  "permissions": [
+    "tool.result",
+    "turn.beforeStop",
+    "turn.settled",
+    "command.invoke",
+    "ui.status",
+    "ui.panel",
+    "ui.toast"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "reset",
+        "description": "清空当前会话的待验证文件列表"
+      }
+    ]
+  },
+  "entry": "mod.mjs"
+}
