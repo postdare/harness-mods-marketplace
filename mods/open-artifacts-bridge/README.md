@@ -1,4 +1,4 @@
-# Open Artifacts 桥接（`open-artifacts/bridge`）
+# Open Artifacts 桥接（`postdare/open-artifacts-bridge`）
 
 把本机 [Open Artifacts](https://open-artifacts.ai/) 守护进程与 Harness 会话连起来：右侧栏列出产物与所属线程，页面上的批注和 Ask 请求自动转进对应线程。
 

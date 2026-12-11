@@ -38,16 +38,16 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
-| [`mods/chat-bg-lines`](mods/chat-bg-lines) | `example/chat-bg-lines` | v2 | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
-| [`mods/branch-chip`](mods/branch-chip) | `example/branch-chip` | v2 | 低 | 输入框上方显示当前分支，点击打开远端 |
-| [`mods/tool-ask`](mods/tool-ask) | `example/tool-ask-before-bash` | v3 | 低 | 执行 bash 前弹窗确认，可拒绝 |
-| [`mods/repeat-guard`](mods/repeat-guard) | `example/repeat-guard` | v3 | 低 | 连续重复工具调用时追加提醒 |
-| [`mods/turn-statistics`](mods/turn-statistics) | `example/turn-statistics` | v3 | 低 | 回合统计，以状态条投影到输入框上方 |
-| [`mods/verify-before-stop`](mods/verify-before-stop) | `example/verify-before-stop` | v3 | 低 | 回合结束前强制验证的门禁 |
-| [`mods/git-capsule`](mods/git-capsule) | `example/git-capsule` | v3 | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
-| [`mods/git-sidebar`](mods/git-sidebar) | `example/git-sidebar` | v3 | **高**（`process`、`session.write`） | 右侧栏 Git 面板 |
-| [`mods/advisor`](mods/advisor) | `advisor` | v3 | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
-| [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `open-artifacts/bridge` | v3 | **高**（`process`、`network`） | 本机 Open Artifacts 与会话的桥接，**装后需改一处路径** |
+| [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | v2 | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
+| [`mods/branch-chip`](mods/branch-chip) | `postdare/branch-chip` | v2 | 低 | 输入框上方显示当前分支，点击打开远端 |
+| [`mods/tool-ask`](mods/tool-ask) | `postdare/tool-ask` | v3 | 低 | 执行 bash 前弹窗确认，可拒绝 |
+| [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | v3 | 低 | 连续重复工具调用时追加提醒 |
+| [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | v3 | 低 | 回合统计，以状态条投影到输入框上方 |
+| [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | v3 | 低 | 回合结束前强制验证的门禁 |
+| [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | v3 | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
+| [`mods/git-sidebar`](mods/git-sidebar) | `postdare/git-sidebar` | v3 | **高**（`process`、`session.write`） | 右侧栏 Git 面板 |
+| [`mods/advisor`](mods/advisor) | `postdare/advisor` | v3 | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
+| [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | v3 | **高**（`process`、`network`） | 本机 Open Artifacts 与会话的桥接，**装后需改一处路径** |
 
 两个 v2 视觉 Mod 与 `git-capsule` 都占用 `composer.above` 或 `chat.background` 这类 Slot，同一 Slot 同时只能启用一个。
 

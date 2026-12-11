@@ -1,6 +1,6 @@
 {
   "apiVersion": 3,
-  "id": "example/tool-ask-before-bash",
+  "id": "postdare/tool-ask",
   "name": "高危 Bash 调用前确认",
   "version": "2.0.0",
   "entry": "mod.mjs",

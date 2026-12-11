@@ -1,4 +1,4 @@
-const MOD_ID = "example/git-capsule";
+const MOD_ID = "postdare/git-capsule";
 
 function readStatus(raw) {
   const state = { branch: null, head: null, upstream: null, ahead: null, behind: null, dirtyFiles: 0, untrackedPaths: [] };

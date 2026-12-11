@@ -1,6 +1,6 @@
 {
   "apiVersion": 3,
-  "id": "example/git-capsule",
+  "id": "postdare/git-capsule",
   "name": "Git 胶囊",
   "version": "1.3.4",
   "slots": ["composer.above"],

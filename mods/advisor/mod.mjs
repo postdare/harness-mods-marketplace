@@ -338,7 +338,7 @@ export function register(on, $) {
       } catch {
         // 状态也写不进去就不拦回合。
       }
-      toast(event.scope, "warn", `顾问调用失败：${briefError(error)}（完整错误见 /advisor:status）`);
+      toast(event.scope, "warn", `顾问调用失败：${briefError(error)}（完整错误见 /postdare/advisor:status）`);
       return next();
     } finally {
       busy = false;
@@ -382,7 +382,7 @@ export function register(on, $) {
     writeState(event.scope, { ...state, injections: state.injections + blocks.length });
     return next({
       ...event,
-      additions: [...event.additions, ...blocks.map((text) => ({ modId: "advisor", role: "system", text }))],
+      additions: [...event.additions, ...blocks.map((text) => ({ modId: "postdare/advisor", role: "system", text }))],
     });
   });
 
@@ -439,7 +439,7 @@ export function register(on, $) {
   const maybeReviewMidRun = async (scope) => {
     const conversationId = scope.conversationId;
     const state = readState(scope);
-    // 每次尝试都把原因写进状态：静默失败没法排查，`/advisor:status` 里能看到。
+    // 每次尝试都把原因写进状态：静默失败没法排查，`/postdare/advisor:status` 里能看到。
     const note = (reason) => writeState(scope, { ...state, midRunNote: reason });
     if (midBusy || busy) return note("跳过：上一次审查还在跑");
     if ((pendingInjectionsByConversation.get(conversationId)?.length ?? 0) > 0) return note("跳过：还有没注入的建议");
@@ -551,7 +551,7 @@ export function register(on, $) {
       ...base,
       diagnostics: [
         ...(base.diagnostics ?? []),
-        ...advice.map((message) => ({ severity: "warn", message, code: "advisor" })),
+        ...advice.map((message) => ({ severity: "warn", message, code: "postdare/advisor" })),
       ],
     };
   });

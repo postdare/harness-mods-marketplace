@@ -98,7 +98,7 @@ export function register(on, $) {
   });
 
   on("command.invoke", async (e, next) => {
-    if (e.modId !== "example/verify-before-stop" || e.commandId !== "reset") return next();
+    if (e.modId !== "postdare/verify-before-stop" || e.commandId !== "reset") return next();
     const state = getState(e.scope.conversationId);
     state.dirtyFiles.clear();
     state.lastVerify = null;

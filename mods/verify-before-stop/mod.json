@@ -1,6 +1,6 @@
 {
   "apiVersion": 3,
-  "id": "example/verify-before-stop",
+  "id": "postdare/verify-before-stop",
   "name": "改后必验门禁",
   "version": "1.0.0",
   "permissions": [

@@ -1,6 +1,6 @@
 {
   "apiVersion": 2,
-  "id": "example/branch-chip",
+  "id": "postdare/branch-chip",
   "name": "当前分支",
   "version": "2.3.0",
   "slots": ["composer.above"],

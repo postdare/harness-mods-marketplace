@@ -1,6 +1,6 @@
 {
   "apiVersion": 3,
-  "id": "example/git-sidebar",
+  "id": "postdare/git-sidebar",
   "name": "Git 侧栏",
   "version": "1.0.0",
   "entry": "mod.mjs",

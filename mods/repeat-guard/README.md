@@ -1,4 +1,4 @@
-# 重复工具调用提醒（`example/repeat-guard`）
+# 重复工具调用提醒（`postdare/repeat-guard`）
 
 从旧核心迁移而来的 `apiVersion: 3` Bridge 事件中间件：当 Agent 在同一回合连续以完全相同的参数重复调用同一工具（达到阈值 3 / 5 / 8 次）时，向工具结果追加升级提醒诊断（**只提醒不阻断**）。
 

@@ -1,6 +1,6 @@
 {
   "apiVersion": 3,
-  "id": "advisor",
+  "id": "postdare/advisor",
   "name": "顾问",
   "version": "2.1.0",
   "entry": "mod.mjs",
@@ -26,7 +26,7 @@
     "commands": [
       {
         "id": "toggle",
-        "description": "开关顾问：/advisor:toggle on|off"
+        "description": "开关顾问：/postdare/advisor:toggle on|off"
       },
       {
         "id": "status",

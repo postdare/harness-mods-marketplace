@@ -1,4 +1,4 @@
-# 改后必验门禁（`example/verify-before-stop`）
+# 改后必验门禁（`postdare/verify-before-stop`）
 
 `apiVersion: 3` Bridge 侧事件中间件示例：只要 Agent 在会话中修改了代码文件，就必须运行通过一次测试 / 类型检查 / lint / build 命令才能结束回合。
 
@@ -9,7 +9,7 @@
 - `$.ui.status("toolbar.status", ...)`：在顶栏显示实时状态（`待验证：N 个改动文件` → `改动已验证`）。
 - `$.ui.panel("verify-checklist", ...)`：在输入框上方展示可折叠的待验证文件清单，验证通过后自动收起。
 - `$.ui.toast(...)`：在打回续跑或手动重置时向页面推送提示。
-- `command.invoke`：注册 `/example/verify-before-stop:reset` 斜杠命令手动清空状态。
+- `command.invoke`：注册 `/postdare/verify-before-stop:reset` 斜杠命令手动清空状态。
 
 ## 启用方式
 
