@@ -1,0 +1,22 @@
+{
+  "apiVersion": 3,
+  "id": "postdare/prompt-control",
+  "name": "提示词开关台",
+  "version": "2.0.0",
+  "slots": [],
+  "entry": "mod.mjs",
+  "uiEntry": "ui.js",
+  "permissions": [
+    "prompt.variant",
+    "prompt.core",
+    "prompt.section",
+    "prompt.empty",
+    "storage",
+    "ui"
+  ],
+  "contributes": {
+    "resource.tab": [
+      { "id": "prompt-control", "label": "提示词开关", "view": "prompt-control" }
+    ]
+  }
+}

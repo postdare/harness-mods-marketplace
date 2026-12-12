@@ -48,6 +48,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | [`mods/git-sidebar`](mods/git-sidebar) | `postdare/git-sidebar` | v3 | **高**（`process`、`session.write`） | 右侧栏 Git 面板 |
 | [`mods/advisor`](mods/advisor) | `postdare/advisor` | v3 | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
 | [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | v3 | **高**（`process`、`network`） | 本机 Open Artifacts 与会话的桥接，**装后需改一处路径** |
+| [`mods/prompt-control`](mods/prompt-control) | `postdare/prompt-control` | v3 | **高**（`prompt.core`、`prompt.empty`） | 资源区常驻开关，按项目逐项关闭线程/编排器的提示词段落 |
 
 两个 v2 视觉 Mod 与 `git-capsule` 都占用 `composer.above` 或 `chat.background` 这类 Slot，同一 Slot 同时只能启用一个。
 
