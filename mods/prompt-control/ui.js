@@ -93,12 +93,13 @@ const css = `
 .pc-well { flex:none; width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:var(--surface-2); color:var(--text-secondary); }
 .pc-well svg { width:18px; height:18px; }
 .pc-item-main { flex:1; min-width:0; }
-.pc-item-ctrl { flex:none; display:flex; align-items:center; gap:8px; }
-.pc-mode { appearance:none; min-height:36px; padding:0 28px 0 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--surface-1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center; color:var(--text-primary); font-size:calc(11.5px * var(--fs-scale)); cursor:pointer; font-family:inherit; }
-.pc-mode.off { color:var(--status-bad); }
-.pc-mode.replaced { color:var(--link); border-color:var(--clay); }
-.pc-edit { flex:none; min-width:44px; min-height:36px; padding:0 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-1); color:var(--text-secondary); cursor:pointer; font-size:calc(11px * var(--fs-scale)); }
-.pc-edit:hover { background:var(--surface-2); }
+.pc-item-ctrl { flex:none; display:flex; }
+.pc-seg { display:inline-flex; padding:2px; gap:2px; border-radius:9px; border:1px solid var(--border); background:var(--surface-2); }
+.pc-seg-btn { min-width:44px; min-height:32px; padding:0 10px; border:0; border-radius:7px; background:transparent; color:var(--text-secondary); cursor:pointer; font-family:inherit; font-size:calc(11.5px * var(--fs-scale)); }
+.pc-seg-btn:hover { background:var(--surface-1); }
+.pc-seg-btn.active { background:var(--surface-1); color:var(--text-primary); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.1); }
+.pc-seg-btn.active.off { color:var(--status-bad); }
+.pc-seg-btn.active.replaced { color:var(--link); }
 .pc-editor { margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
 .pc-editor-label { display:block; margin-bottom:6px; font-size:calc(11px * var(--fs-scale)); font-weight:600; color:var(--text-secondary); }
 .pc-textarea { width:100%; box-sizing:border-box; min-height:120px; resize:vertical; padding:10px 12px; border-radius:8px; border:1px solid var(--border-strong); background:var(--surface-2); color:var(--text-primary); font-family:var(--font-mono, monospace); font-size:calc(11.5px * var(--fs-scale)); line-height:1.5; }
@@ -137,8 +138,7 @@ export default function createMod({ apiVersion, React, storage }) {
 
     useEffect(() => { setDraft(value?.mode === "replace" ? value.text : ""); setErr(""); }, [value?.mode, value?.text]);
 
-    const changeMode = (e) => {
-      const next = e.target.value;
+    const pickMode = (next) => {
       if (next === "replace") { setEditing(true); setErr(""); return; }
       setEditing(false);
       onMode(item.key, next);
@@ -181,20 +181,18 @@ export default function createMod({ apiVersion, React, storage }) {
           err ? h("div", { id: `err-${item.key}`, className: "pc-field-err", role: "alert" }, err) : null,
         ) : null,
       ),
-      h("div", { className: "pc-item-ctrl" },
-        h("select", {
-          className: `pc-mode${effective === "off" ? " off" : ""}${mode === "replace" && !allOff ? " replaced" : ""}`,
-          value: mode, onChange: changeMode, disabled,
-          "aria-label": `${item.name} 的提示词模式`, title: "原文 / 关闭 / 替换",
-        },
-          h("option", { value: "original" }, "原文"),
-          h("option", { value: "off" }, "关闭"),
-          h("option", { value: "replace" }, "替换"),
-        ),
-        mode === "replace" ? h("button", {
-          type: "button", className: "pc-edit", onClick: () => { setEditing(v => !v); setErr(""); }, disabled,
-          "aria-label": `编辑「${item.name}」的替换内容`, title: "编辑替换内容",
-        }, "编辑") : null,
+      h("div", { className: "pc-seg", role: "group", "aria-label": `${item.name} 的提示词模式` },
+        ...[["original", "原文"], ["off", "关闭"], ["replace", "替换"]].map(([val, label]) => {
+          const active = effective === val;
+          const cls = `pc-seg-btn${active ? " active" : ""}${val === "off" ? " off" : ""}${val === "replace" ? " replaced" : ""}`;
+          return h("button", {
+            type: "button", key: val, className: cls, "aria-pressed": active, disabled,
+            onClick: () => {
+              if (val === "replace") { pickMode("replace"); setEditing(true); }
+              else { pickMode(val); }
+            }, title: label,
+          }, label);
+        }),
       ),
     );
   }
@@ -274,11 +272,6 @@ export default function createMod({ apiVersion, React, storage }) {
           onMode: setMode, onSave: saveText, disabled: busy,
         }))),
         err ? h("div", { className: "pc-err", role: "alert" }, err) : null,
-        h("div", { className: "pc-foot" },
-          "替换内容下次请求生效，不影响历史；留空保存等同于关闭该段。宿主上限每段 32768 字节。",
-          h("br"),
-          `存储：${meta.found ? `已保存 (rev ${meta.revision})` : "未保存过，使用宿主原文"}`,
-        ),
       ),
     );
   }
