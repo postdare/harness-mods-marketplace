@@ -90,6 +90,8 @@ const css = `
 .pc-item { display:flex; align-items:center; gap:12px; border-radius:10px; border:1px solid var(--border); background:var(--surface-1); padding:12px 14px; transition:border-color .15s; }
 .pc-item.off { border-color:color-mix(in srgb, var(--status-bad) 28%, var(--border)); }
 .pc-item.replaced { border-color:color-mix(in srgb, var(--clay) 40%, var(--border)); }
+.pc-item.editing { align-items:flex-start; }
+.pc-item.editing .pc-well, .pc-item.editing .pc-seg { margin-top:1px; }
 .pc-well { flex:none; width:36px; height:36px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:var(--surface-2); color:var(--text-secondary); }
 .pc-well svg { width:18px; height:18px; }
 .pc-item-main { flex:1; min-width:0; }
@@ -135,6 +137,7 @@ export default function createMod({ apiVersion, React, storage }) {
     const [err, setErr] = useState("");
     const mode = modeOf(value);
     const effective = allOff ? "off" : mode;
+    const displayMode = editing && !allOff ? "replace" : effective;
 
     useEffect(() => { setDraft(value?.mode === "replace" ? value.text : ""); setErr(""); }, [value?.mode, value?.text]);
 
@@ -154,7 +157,7 @@ export default function createMod({ apiVersion, React, storage }) {
       setEditing(false);
     };
 
-    return h("div", { className: `pc-item${effective === "off" ? " off" : ""}${effective === "replace" ? " replaced" : ""}` },
+    return h("div", { className: `pc-item${displayMode === "off" ? " off" : ""}${displayMode === "replace" ? " replaced" : ""}${editing ? " editing" : ""}` },
       h("div", { className: "pc-well", "aria-hidden": "true" },
         h("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
           h("g", { dangerouslySetInnerHTML: { __html: ICONS[item.icon] || ICONS.core } }))),
@@ -183,7 +186,7 @@ export default function createMod({ apiVersion, React, storage }) {
       ),
       h("div", { className: "pc-seg", role: "group", "aria-label": `${item.name} 的提示词模式` },
         ...[["original", "原文"], ["off", "关闭"], ["replace", "替换"]].map(([val, label]) => {
-          const active = effective === val;
+          const active = displayMode === val;
           const cls = `pc-seg-btn${active ? " active" : ""}${val === "off" ? " off" : ""}${val === "replace" ? " replaced" : ""}`;
           return h("button", {
             type: "button", key: val, className: cls, "aria-pressed": active, disabled,
