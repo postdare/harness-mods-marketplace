@@ -71,7 +71,7 @@ function normalizeConfig(raw) {
 // Tokens map to the settings page's Tailwind classes. 44px touch targets,
 // visible focus ring, inline field errors, reduced-motion respected.
 const css = `
-.pc-wrap { display:flex; flex-direction:column; gap:14px; padding:2px 2px 12px; font-family:var(--font-sans); color:var(--text-primary); font-size:calc(12px * var(--fs-scale)); }
+.pc-wrap { display:flex; flex-direction:column; gap:14px; padding:16px 2px 12px; font-family:var(--font-sans); color:var(--text-primary); font-size:calc(12px * var(--fs-scale)); }
 .pc-head h2 { margin:0 0 3px; font-size:calc(14px * var(--fs-scale)); font-weight:600; }
 .pc-head p { margin:0; font-size:calc(11px * var(--fs-scale)); color:var(--text-muted); }
 .pc-scope { display:flex; gap:6px; margin-bottom:2px; }
@@ -117,7 +117,6 @@ const css = `
 .pc-field-err { margin-top:6px; font-size:calc(11px * var(--fs-scale)); color:var(--status-bad); }
 .pc-foot { font-size:calc(11px * var(--fs-scale)); color:var(--text-muted); line-height:1.5; }
 .pc-err { font-size:calc(11.5px * var(--fs-scale)); color:var(--status-bad); }
-.pc-busy { opacity:.55; pointer-events:none; }
 .pc-wrap button:focus-visible, .pc-wrap select:focus-visible, .pc-wrap textarea:focus-visible { outline:none; box-shadow:var(--focus-ring); }
 @media (prefers-reduced-motion: reduce) { .pc-wrap * { transition:none !important; } }
 `;
@@ -252,7 +251,7 @@ export default function createMod({ apiVersion, React, storage }) {
 
     return h(React.Fragment, null,
       h("style", null, css),
-      h("div", { className: `pc-wrap${busy ? " pc-busy" : ""}` },
+      h("div", { className: "pc-wrap" },
         h("div", { className: "pc-head" },
           h("h2", null, "提示词开关"),
           h("p", null, `项目 ${label} · 线程与编排器分开管理`),
