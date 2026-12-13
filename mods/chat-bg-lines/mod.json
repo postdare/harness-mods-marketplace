@@ -1,9 +1,10 @@
 {
-  "apiVersion": 2,
   "id": "postdare/chat-bg-lines",
   "name": "线条背景",
   "version": "1.0.0",
-  "slots": ["chat.background"],
-  "permissions": ["ui"],
-  "entry": "ui.js"
+  "slots": [
+    "chat.background"
+  ],
+  "permissions": [],
+  "ui": "ui.js"
 }

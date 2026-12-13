@@ -1,6 +1,6 @@
 # 改后必验门禁（`postdare/verify-before-stop`）
 
-`apiVersion: 3` Bridge 侧事件中间件示例：只要 Agent 在会话中修改了代码文件，就必须运行通过一次测试 / 类型检查 / lint / build 命令才能结束回合。
+Bridge 侧事件中间件示例：只要 Agent 在会话中修改了代码文件，就必须运行通过一次测试 / 类型检查 / lint / build 命令才能结束回合。
 
 ## 演示的能力
 
@@ -15,4 +15,4 @@
 
 1. 复制本目录到 `~/.harness/mods/verify-before-stop/`（或项目的 `.harness/mods/verify-before-stop/`）。
 2. 可选本地校验：`harness mods validate ~/.harness/mods/verify-before-stop`。
-3. 打开 **设置 → 扩展** → 点击 **重新发现并重载** → **检查并信任…** → **启用**。
+3. 打开 **设置 → 扩展** → 点击 **重新加载** → **检查并信任…** → **启用**。

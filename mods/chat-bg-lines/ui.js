@@ -1,7 +1,6 @@
 // 线条背景：纯 CSS 网格线 + 极淡光晕，不依赖图片。
 // 颜色全部取自主题 token（color-mix），亮/暗模式自动跟随，无需 theme 判断。
-export default function createMod({ apiVersion, React }) {
-  if (apiVersion !== 2) throw new Error("chat-bg-lines requires Mod API v2");
+export default function createMod({ React }) {
   const h = React.createElement;
 
   // 想更明显：把两个百分比调大（6% → 10%）；格子更疏：把 32px 调大。

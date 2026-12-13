@@ -67,8 +67,7 @@ function repositoryDetail(data) {
   return `工作目录干净，与 ${data.upstream} 的本地记录一致`;
 }
 
-export default function createMod({ apiVersion, React, events, invokeCommand }) {
-  if (apiVersion !== 3) throw new Error("Git 胶囊需要 Mod API v3。");
+export default function createMod({ React, events, invokeCommand }) {
   const h = React.createElement;
   const { useEffect, useRef, useState } = React;
 

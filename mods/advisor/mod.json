@@ -1,10 +1,9 @@
 {
-  "apiVersion": 3,
   "id": "postdare/advisor",
   "name": "顾问",
   "version": "2.1.0",
-  "entry": "mod.mjs",
-  "uiEntry": "ui.js",
+  "bridge": "mod.mjs",
+  "ui": "ui.js",
   "permissions": [
     "turn.beforeStop",
     "turn.settled",
@@ -18,7 +17,6 @@
     "session.read",
     "session.write",
     "workspace.read",
-    "ui",
     "ui.toast",
     "ui.annotate"
   ],

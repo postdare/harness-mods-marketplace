@@ -6,9 +6,9 @@ Harness Mods 的官方示例仓库。收录独立的 Mod 示例，供 `harness m
 
 ```text
 mods/<mod-name>/
-├─ mod.json      # 清单：apiVersion、id、version、permissions、entry / uiEntry
-├─ mod.mjs       # apiVersion 3 的 Bridge 中间件入口（单文件、零 import、零依赖）
-├─ ui.js         # 可选的浏览器侧入口（混合包）
+├─ mod.json      # 清单包含 id、name、version 和 bridge、ui 入口
+├─ mod.mjs       # Bridge 中间件入口（单文件、零 import、零依赖）
+├─ ui.js         # 可选的浏览器侧入口
 └─ README.md     # 该 Mod 的说明与权限审阅要点
 ```
 
@@ -30,7 +30,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 2. 找到该 Mod，点击 **检查并信任**，逐项确认权限与 SHA-256 指纹。
 3. 点击 **启用**。
 
-`uiEntry` 是同源页面代码，不是沙箱；`apiVersion: 3` 中间件在启用后能拦截工具调用、改写提示词并访问你授予的能力。授信前请读一遍 `mod.json` 与入口源码。
+`ui` 是同源页面代码，不是沙箱；Bridge 中间件在启用后能拦截工具调用、改写提示词并访问你授予的能力。授信前请读一遍 `mod.json` 与入口源码。
 
 ## 收录的 Mod
 
@@ -38,12 +38,12 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
-| [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | v2 | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
-| [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | v3 | 低 | 连续重复工具调用时追加提醒 |
-| [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | v3 | 低 | 回合统计，以状态条投影到输入框上方 |
-| [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | v3 | 低 | 回合结束前强制验证的门禁 |
-| [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | v3 | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
-| [`mods/advisor`](mods/advisor) | `postdare/advisor` | v3 | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
+| [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | UI | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
+| [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | Bridge | 低 | 连续重复工具调用时追加提醒 |
+| [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | Bridge | 低 | 回合统计，以状态条投影到输入框上方 |
+| [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
+| [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | Bridge + UI | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
+| [`mods/advisor`](mods/advisor) | `postdare/advisor` | Bridge + UI | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
 | [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | Bridge + UI | **高**（`process`、`network`） | 作品卡片、右侧实时预览与批注回传 |
 | [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 管理 npm 常驻服务，查看状态和最近输出 |
 | [`mods/quick-actions`](mods/quick-actions) | `postdare/quick-actions` | Bridge + UI | **高**（`process`） | 预览并运行项目 npm 脚本 |

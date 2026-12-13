@@ -1,5 +1,4 @@
 {
-  "apiVersion": 3,
   "id": "postdare/repeat-guard",
   "name": "重复工具调用提醒",
   "version": "1.0.0",
@@ -7,5 +6,5 @@
     "tool.result",
     "turn.settled"
   ],
-  "entry": "mod.mjs"
+  "bridge": "mod.mjs"
 }

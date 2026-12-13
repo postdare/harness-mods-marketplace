@@ -1,4 +1,4 @@
-# 回合统计示例（`apiVersion: 3` Bridge 投影）
+# 回合统计示例（Bridge 投影）
 
 完全运行在 Bridge 侧的轻量中间件示例：
 

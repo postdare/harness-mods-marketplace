@@ -1,8 +1,11 @@
 {
-  "apiVersion": 3,
   "id": "postdare/turn-statistics",
   "name": "回合统计（Bridge 投影）",
   "version": "2.0.0",
-  "entry": "mod.mjs",
-  "permissions": ["tool.result", "turn.settled", "ui.status"]
+  "bridge": "mod.mjs",
+  "permissions": [
+    "tool.result",
+    "turn.settled",
+    "ui.status"
+  ]
 }
