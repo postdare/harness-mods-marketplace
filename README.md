@@ -49,6 +49,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | [`mods/quick-actions`](mods/quick-actions) | `postdare/quick-actions` | Bridge + UI | **高**（`process`） | 预览并运行项目 npm 脚本 |
 | [`mods/workspace-doctor`](mods/workspace-doctor) | `postdare/workspace-doctor` | Bridge + UI | **高**（`process`） | 检查 Node、依赖、Git 和环境变量缺项 |
 | [`mods/log-lens`](mods/log-lens) | `postdare/log-lens` | Bridge + UI | **高**（`process`） | 按级别和关键词筛选项目日志 |
+| [`mods/prompt-control`](mods/prompt-control) | `postdare/prompt-control` | Bridge + UI | **高**（`prompt.core`、`prompt.empty`） | 资源区常驻开关，按项目逐项关闭线程/编排器的提示词段落 |
 
 各 Mod 目录里的 README 是按 harness 主仓库内的路径写的（`examples/mods/<名称>`）；从本仓库安装时走上面的 `harness mods install` 即可，无需手动加载目录。
 
