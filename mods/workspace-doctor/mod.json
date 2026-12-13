@@ -1,0 +1,29 @@
+{
+  "id": "postdare/workspace-doctor",
+  "name": "环境体检",
+  "version": "1.0.0",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "command.invoke",
+    "process",
+    "session.read",
+    "workspace.read",
+    "ui.toast"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "description": "显示环境体检的资源入口位置"
+      }
+    ],
+    "resource.tab": [
+      {
+        "id": "main",
+        "label": "环境体检",
+        "icon": "activity"
+      }
+    ]
+  },
+  "ui": "ui.js"
+}

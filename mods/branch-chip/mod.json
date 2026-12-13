@@ -1,9 +1,0 @@
-{
-  "apiVersion": 2,
-  "id": "postdare/branch-chip",
-  "name": "当前分支",
-  "version": "2.3.0",
-  "slots": ["composer.above"],
-  "permissions": ["ui"],
-  "entry": "ui.js"
-}

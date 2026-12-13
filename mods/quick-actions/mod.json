@@ -1,0 +1,29 @@
+{
+  "id": "postdare/quick-actions",
+  "name": "快捷操作",
+  "version": "1.0.0",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "command.invoke",
+    "process",
+    "session.read",
+    "workspace.read",
+    "ui.toast"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "description": "显示快捷操作的资源入口位置"
+      }
+    ],
+    "resource.tab": [
+      {
+        "id": "main",
+        "label": "快捷操作",
+        "icon": "zap"
+      }
+    ]
+  },
+  "ui": "ui.js"
+}

@@ -1,0 +1,29 @@
+{
+  "id": "postdare/log-lens",
+  "name": "日志查看",
+  "version": "1.0.0",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "command.invoke",
+    "process",
+    "session.read",
+    "ui.toast",
+    "workspace.read"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "description": "显示日志查看的资源入口位置"
+      }
+    ],
+    "resource.tab": [
+      {
+        "id": "main",
+        "label": "日志查看",
+        "icon": "terminal"
+      }
+    ]
+  },
+  "ui": "ui.js"
+}

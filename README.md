@@ -1,6 +1,6 @@
 # harness-mods-marketplace
 
-Harness Mods 的官方示例仓库。收录 harness 主仓库 `examples/mods/` 里的 8 个 Mod，供 `harness mods install` 直接安装。
+Harness Mods 的官方示例仓库。收录独立的 Mod 示例，供 `harness mods install` 直接安装。
 
 每个 Mod 是仓库里的一个独立目录，包含 `mod.json` 与入口文件。目录结构即安装单元：
 
@@ -18,7 +18,7 @@ mods/<mod-name>/
 harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 ```
 
-例如 `...#mods/tool-ask`。省略 `#<子目录>` 时要求仓库根目录本身就是一个 Mod，本仓库不是，所以必须带子路径。
+例如 `...#mods/git-capsule`。省略 `#<子目录>` 时要求仓库根目录本身就是一个 Mod，本仓库不是，所以必须带子路径。
 
 - 可加 `@<分支|标签|commit>` 固定版本，例如 `...#mods/git-capsule@v1.0.0`。
 - 安装固定到解析后的 commit，不会自动跟随分支更新；升级用 `harness mods update`。
@@ -39,21 +39,29 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
 | [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | v2 | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
-| [`mods/branch-chip`](mods/branch-chip) | `postdare/branch-chip` | v2 | 低 | 输入框上方显示当前分支，点击打开远端 |
-| [`mods/tool-ask`](mods/tool-ask) | `postdare/tool-ask` | v3 | 低 | 执行 bash 前弹窗确认，可拒绝 |
 | [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | v3 | 低 | 连续重复工具调用时追加提醒 |
 | [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | v3 | 低 | 回合统计，以状态条投影到输入框上方 |
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | v3 | 低 | 回合结束前强制验证的门禁 |
 | [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | v3 | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
-| [`mods/git-sidebar`](mods/git-sidebar) | `postdare/git-sidebar` | v3 | **高**（`process`、`session.write`） | 右侧栏 Git 面板 |
 | [`mods/advisor`](mods/advisor) | `postdare/advisor` | v3 | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
-| [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | v3 | **高**（`process`、`network`） | 本机 Open Artifacts 与会话的桥接，**装后需改一处路径** |
-
-两个 v2 视觉 Mod 与 `git-capsule` 都占用 `composer.above` 或 `chat.background` 这类 Slot，同一 Slot 同时只能启用一个。
-
-`git-sidebar` 只有清单与入口，没有 README，权限以 `mod.json` 为准。
+| [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | Bridge + UI | **高**（`process`、`network`） | 作品卡片、右侧实时预览与批注回传 |
+| [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 管理 npm 常驻服务，查看状态和最近输出 |
+| [`mods/quick-actions`](mods/quick-actions) | `postdare/quick-actions` | Bridge + UI | **高**（`process`） | 预览并运行项目 npm 脚本 |
+| [`mods/workspace-doctor`](mods/workspace-doctor) | `postdare/workspace-doctor` | Bridge + UI | **高**（`process`） | 检查 Node、依赖、Git 和环境变量缺项 |
+| [`mods/log-lens`](mods/log-lens) | `postdare/log-lens` | Bridge + UI | **高**（`process`） | 按级别和关键词筛选项目日志 |
 
 各 Mod 目录里的 README 是按 harness 主仓库内的路径写的（`examples/mods/<名称>`）；从本仓库安装时走上面的 `harness mods install` 即可，无需手动加载目录。
+
+## 开发工具验收
+
+启用后，在资源工作区的新标签页选择开发服务、快捷操作、环境体检或日志查看。四个入口独立安装，使用当前项目根目录。只在可信项目运行 npm 脚本。
+
+从 Marketplace 根目录运行，要求同级 Harness 已安装依赖并构建 UI，且已安装 Playwright Chromium。
+
+```sh
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/Library/Caches/ms-playwright}" \
+  bash ../harness/scripts/run-isolated-tests.sh node --test --test-concurrency=1 test/*.test.mjs
+```
 
 ## 仓库约定
 

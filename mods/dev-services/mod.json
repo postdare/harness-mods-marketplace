@@ -1,0 +1,29 @@
+{
+  "id": "postdare/dev-services",
+  "name": "开发服务",
+  "version": "1.0.0",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "command.invoke",
+    "process",
+    "session.read",
+    "workspace.read",
+    "ui.toast"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "description": "显示开发服务的资源入口位置"
+      }
+    ],
+    "resource.tab": [
+      {
+        "id": "main",
+        "label": "开发服务",
+        "icon": "layers"
+      }
+    ]
+  },
+  "ui": "ui.js"
+}

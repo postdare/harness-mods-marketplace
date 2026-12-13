@@ -1,19 +1,39 @@
 {
-  "apiVersion": 3,
   "id": "postdare/open-artifacts-bridge",
-  "name": "Open Artifacts 桥接",
-  "version": "1.1.0",
-  "entry": "mod.mjs",
+  "name": "作品",
+  "version": "2.2.0",
+  "bridge": "mod.mjs",
+  "ui": "ui.js",
   "permissions": [
+    "turn.start",
     "tool.result",
-    "inbound.event",
-    "ui.action",
+    "command.invoke",
     "process",
     "clock",
     "network",
     "storage",
     "host.read",
     "ui.toast",
-    "ui.panel"
-  ]
+    "prompt.section",
+    "tool.call",
+    "session.read",
+    "ui.signal",
+    "turn.settled",
+    "turn.failed"
+  ],
+  "contributes": {
+    "resource.tab": [
+      {
+        "id": "artifacts",
+        "label": "作品",
+        "icon": "layers"
+      }
+    ],
+    "chat.message.footer": [
+      {
+        "id": "artifacts",
+        "label": "作品"
+      }
+    ]
+  }
 }
