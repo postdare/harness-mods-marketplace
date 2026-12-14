@@ -16,23 +16,37 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   const home = join(root, "home");
   const repo = join(root, "repo");
   for (const path of [state, home, repo]) mkdirSync(path, { recursive: true });
+  const trials = [];
   const stub = createServer((req, res) => {
-    req.resume();
+    let raw = "";
+    req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
       if (req.method !== "POST") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end('{"data":[]}');
         return;
       }
+      const body = JSON.parse(raw);
+      const system = body.messages?.find((m) => m.role === "system" || m.role === "developer")?.content;
+      if (["Answer directly", "Be brief"].includes(system)) trials.push(body);
       res.writeHead(200, { "content-type": "text/event-stream" });
       for (const [delta, finish_reason] of [
-        [{ role: "assistant", content: "STUB_OK" }, null],
+        [
+          {
+            role: "assistant",
+            content: system === "Be brief" ? "8200" : system === "Answer directly" ? "端口是 8200" : "STUB_OK",
+          },
+          null,
+        ],
         [{}, "stop"],
       ]) {
         res.write(
           `data: ${JSON.stringify({ id: "stub", object: "chat.completion.chunk", model: "stub", choices: [{ index: 0, delta, finish_reason }] })}\n\n`,
         );
       }
+      res.write(
+        'data: {"id":"stub","object":"chat.completion.chunk","model":"stub","choices":[],"usage":{"prompt_tokens":120,"completion_tokens":8,"total_tokens":128}}\n\n',
+      );
       res.end("data: [DONE]\n\n");
     });
   });
@@ -116,14 +130,17 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     return value;
   };
   const project = await json("/projects", { name: "Atlas", repoDir: repo });
-  const ids = ["workspace-doctor", "log-lens", "quick-actions", "dev-services"];
+  const ids = ["workspace-doctor", "log-lens", "quick-actions", "dev-services", "prompt-control"];
   const fs = await import("node:fs");
-  writeFileSync(join(repo, "server.mjs"), `
+  writeFileSync(
+    join(repo, "server.mjs"),
+    `
     import { createServer } from "node:http";
     const server = createServer((req, res) => res.end("Atlas ready"));
     server.listen(0, "127.0.0.1", () => console.log("Listening on http://127.0.0.1:" + server.address().port));
     setTimeout(() => server.close(), 25000);
-  `);
+  `,
+  );
   writeFileSync(
     repo + "/package.json",
     JSON.stringify({
@@ -159,7 +176,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     assert.deepEqual((await json("/mods/reload", {})).errors, []);
   }
   await reload();
-  await json("/threads", { projectId: project.id, text: "验收开发面板", worktree: false });
+  const initial = await json("/threads", { projectId: project.id, text: "验收开发面板", worktree: false });
   const { chromium } = await import("../../harness/ui/node_modules/playwright/index.mjs");
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -172,10 +189,13 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     await p.getByTitle("打开资源工作区").click();
   }
   async function tab(i) {
-    if (await p.locator('section[class^="pd-"]').count())
+    if (await p.locator('section[class^="pd-"],section.pc-wrap').count())
       await p.getByText("新标签页", { exact: true }).first().click();
-    await p.getByText(["环境体检", "日志查看", "快捷操作", "开发服务"][i], { exact: true }).last().click();
-    return p.locator("section.pd-" + ids[i]);
+    await p
+      .getByText(["环境体检", "日志查看", "快捷操作", "开发服务", "提示词实验室"][i], { exact: true })
+      .last()
+      .click();
+    return i === 4 ? p.locator(".lab-root") : p.locator("section.pd-" + ids[i]);
   }
   async function capture(pane, id) {
     assert.equal(await pane.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
@@ -185,7 +205,123 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
       await p.screenshot({ path: join(process.env.HARNESS_UI_SCREENSHOTS, id + "-workspace.png") });
     }
   }
+  await p.getByText("验收开发面板", { exact: true }).last().click();
+  await p.locator('textarea[placeholder*="线程"]').first().waitFor();
   await openWorkspace();
+  const pc = await tab(4);
+  const button = (name) => pc.getByRole("button", { name, exact: true });
+  await button("线程").click();
+  assert.equal(await pc.getByText("编排器基础规则", { exact: true }).isVisible(), false);
+  const search = pc.getByRole("searchbox");
+  await search.fill("浏览器");
+  await button("替换").click();
+  const editor = pc.getByRole("textbox");
+  await editor.fill("仅在线程中生效");
+  await button("编排器").click();
+  assert.equal(await editor.count(), 0);
+  await button("线程").click();
+  assert.equal(await editor.inputValue(), "仅在线程中生效");
+  await editor.fill("界".repeat(11000));
+  await button("保存替换").click();
+  await pc.getByRole("alert").waitFor();
+  assert.equal((await editor.inputValue()).length, 11000);
+  await editor.fill("仅在线程中生效");
+  await button("保存替换").click();
+  await pc.getByText("已保存 · 下次请求生效").waitFor();
+  await search.clear();
+  await search.blur();
+  await capture(pc, "prompt-control");
+  await button("仅看已修改 · 1").click();
+  assert.equal(await pc.locator(".pc-item:visible").count(), 1);
+  await pc.getByRole("switch").click();
+  await button("确认全部关闭").waitFor();
+  await button("取消").click();
+  await button("替换").click();
+  await editor.fill("仅在需要验证页面交互时使用浏览器。");
+  await capture(pc, "prompt-editor");
+  await editor.fill("保留编辑中的草稿");
+  const ref = (await json("/mods")).mods.find((m) => m.manifest.id === "postdare/prompt-control").ref;
+  const storage =
+    base +
+    "/mods/storage?project=" +
+    encodeURIComponent(project.id) +
+    "&ref=" +
+    encodeURIComponent(ref) +
+    "&key=config";
+  const prior = await (await fetch(storage)).json();
+  assert.equal(prior.value.thread.slots["host.harness-browser"].text, "仅在线程中生效");
+  assert.equal(prior.value.orchestrator.slots["host.harness-browser"], undefined);
+  const other = { ...prior.value, thread: { ...prior.value.thread, append: "其他页面的更新" } };
+  assert.ok(
+    (
+      await fetch(storage, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ value: other }),
+      })
+    ).ok,
+  );
+  await button("保存替换").click();
+  await pc.getByRole("alert").waitFor();
+  assert.equal(await editor.inputValue(), "保留编辑中的草稿");
+  await button("重新读取").click();
+  await button("保存替换").click();
+  await pc.getByText("已保存 · 下次请求生效").waitFor();
+  assert.equal((await (await fetch(storage)).json()).value.thread.append, "其他页面的更新");
+  await button("方案").click();
+  await pc.getByPlaceholder("方案名称").fill("精简规则");
+  await button("保存方案").click();
+  await pc.getByText("精简规则", { exact: true }).waitFor();
+  await button("恢复默认").click();
+  await button("确认").click();
+  await pc.getByText(/已应用「宿主默认」/).waitFor();
+  assert.deepEqual((await (await fetch(storage)).json()).value.thread.slots, {});
+  await button("应用").click();
+  await button("确认").click();
+  await pc.getByText(/已应用「精简规则」/).waitFor();
+  await capture(pc, "lab-plans");
+  await button("实测").click();
+  await button("采集下一回合").click();
+  await pc.getByText("等待下一回合", { exact: true }).waitFor();
+  if (await pc.getByText("当前线程", { exact: true }).isVisible()) {
+    await json("/thread/" + initial.thread.issueId + "/say", { text: "验证实测采集" });
+  } else {
+    await json("/orchestrator/message?project=" + project.id, { project: project.id, text: "验证实测采集" });
+  }
+  await pc.getByText("已完成", { exact: true }).waitFor();
+  await capture(pc, "lab-live");
+  await pc.getByText("查看系统提示").click();
+  assert.ok((await pc.locator("pre:visible").first().innerText()).length > 100);
+  assert.match(await pc.locator("pre:visible").first().innerText(), /保留编辑中的草稿/);
+  await button("作为 A 组").click();
+  await button("清除采集").click();
+  await pc.getByText("未采集", { exact: true }).waitFor();
+  await tab(0);
+  await tab(4);
+  await button("A/B").click();
+  assert.ok((await pc.getByLabel("A 组系统提示").inputValue()).length > 100);
+  await pc.getByLabel("A 组系统提示").fill("Answer directly");
+  await pc.getByLabel("B 组系统提示").fill("Be brief");
+  await button("2 次").click();
+  await button("开始 A/B 评测").click();
+  await capture(pc, "lab-setup");
+  assert.equal(trials.length, 0);
+  await button("确认运行").click();
+  await pc.getByText("对照结果", { exact: true }).waitFor();
+  assert.deepEqual(
+    trials.map((r) => r.messages[0].content),
+    ["Answer directly", "Be brief", "Be brief", "Answer directly"],
+  );
+  assert.ok(trials.every((r) => !r.tools?.length));
+  assert.equal(new Set(trials.map((r) => r.messages.at(-1).content)).size, 1);
+  assert.equal(await pc.getByText("0 / 2", { exact: true }).count(), 1);
+  assert.equal(await pc.getByText("2 / 2", { exact: true }).count(), 1);
+  assert.deepEqual((await (await fetch(storage)).json()).value.thread.slots, {
+    "host.harness-browser": { mode: "replace", text: "保留编辑中的草稿" },
+  });
+  await pc.getByText("对照结果", { exact: true }).scrollIntoViewIfNeeded();
+  await capture(pc, "lab-results");
+  await button("编辑").click();
   const doctor = await tab(0);
   await doctor.getByText(/API_URL/).waitFor();
   assert.doesNotMatch(await doctor.innerText(), /fake/);
@@ -203,6 +339,20 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await p.evaluate(() => localStorage.setItem("harness-theme-mode", "dark"));
   await p.reload();
   await openWorkspace();
+  await tab(4);
+  await button("线程").click();
+  await button("仅看已修改 · 1").click();
+  await button("替换").click();
+  assert.equal(await editor.inputValue(), "保留编辑中的草稿");
+  await capture(pc, "prompt-dark");
+  await button("取消").click();
+  await pc.getByRole("switch").click();
+  await button("确认全部关闭").click();
+  await pc.locator("[role=switch][aria-checked=true]").waitFor();
+  assert.equal(await button("替换").isDisabled(), true);
+  await pc.getByRole("switch").click();
+  await pc.locator("[role=switch][aria-checked=false]").waitFor();
+  assert.equal(await button("替换").getAttribute("aria-pressed"), "true");
   const log = await tab(1);
   await log.getByText("app.log").click();
   await log.getByText("×2").waitFor();
@@ -224,7 +374,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
       .filter({ hasText: /Listening on http/ })
       .waitFor();
     url = (await dev.locator("pre").innerText()).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-    assert.equal(await (await fetch(url, {headers:{connection:"close"}})).text(), "Atlas ready");
+    assert.equal(await (await fetch(url, { headers: { connection: "close" } })).text(), "Atlas ready");
     await capture(dev, ids[3]);
   } finally {
     await dev.getByText("停止服务").click();

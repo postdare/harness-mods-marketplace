@@ -1,7 +1,7 @@
 {
   "id": "postdare/prompt-control",
-  "name": "提示词开关台",
-  "version": "2.0.0",
+  "name": "Prompt Lab · 提示词实验室",
+  "version": "3.0.0",
   "slots": [],
   "bridge": "mod.mjs",
   "ui": "ui.js",
@@ -10,11 +10,24 @@
     "prompt.core",
     "prompt.section",
     "prompt.empty",
-    "storage"
+    "storage",
+    "command.invoke",
+    "clock",
+    "model.request",
+    "model.response",
+    "turn.start",
+    "turn.settled",
+    "turn.failed",
+    "host.read",
+    "model.complete"
   ],
   "contributes": {
     "resource.tab": [
-      { "id": "prompt-control", "label": "提示词开关", "view": "prompt-control" }
+      {
+        "id": "prompt-control",
+        "label": "提示词实验室",
+        "view": "prompt-control"
+      }
     ]
   }
 }
