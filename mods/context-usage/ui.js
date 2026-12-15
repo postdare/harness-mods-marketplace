@@ -26,6 +26,12 @@
 /** 超过该百分比（含）进入告警态：ring / 百分比 / Total 变红。 */
 export const CRITICAL_PERCENT = 85;
 
+// 锚点重算阈值（px）：位置/尺寸变化小于该值不更新锚点，避免亚像素抖动触发重渲染。
+const ANCHOR_THRESHOLD = 2;
+
+// 观察按钮及其祖先容器的最大深度（含按钮），覆盖 composer 布局区域（数据加载 / 高度变化）。
+const ANCHOR_OBSERVE_DEPTH = 4;
+
 /** 1_000_000 → "1M"，200_000 → "200k"，34_234 → "34.2k"，<1000 原样。 */
 export function formatTokens(tokens) {
   if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) return "—";
@@ -321,7 +327,7 @@ export default function createMod({ React }) {
 
     // 计算面板锚点：bottom 对齐按钮 top、向上 8px 间隙；水平按按钮左缘，
     // clamp 到视口 [8, innerWidth - width - 8]。width 取 min(280, innerWidth-16)。
-    // 单独抽出，供打开瞬间与打开期间的跟踪循环共用，保证同一套几何。
+    // 单独抽出，供打开瞬间与布局变化的轻量重算共用，保证同一套几何。
     const computeAnchor = useCallback(() => {
       const rect = buttonRef.current && buttonRef.current.getBoundingClientRect();
       if (!rect) return null;
@@ -331,33 +337,54 @@ export default function createMod({ React }) {
       return { left, top: rect.top, width };
     }, []);
 
-    // 打开期间持续跟踪触发器位置。仅打开瞬间取一次锚点，在编排器作用域下会
-    // 因按钮随后移动（数据加载 / 编排器内容 / composer 高度变化）而错位——按钮
-    // 的移动是**位置**变化、自身尺寸不变，ResizeObserver（观察尺寸）与
-    // scroll/resize 都未必触发，因此用 requestAnimationFrame 每帧重读按钮矩形，
-    // 位置一变即重算 anchor（保持视口 clamp），让 position:fixed 面板始终贴住
-    // 圆环；关闭 / 卸载时取消动画帧，避免泄漏。
+    // 面板锚定：**打开时定位一次**（openPanel 已按按钮矩形 setAnchor），此后
+    // **不做 requestAnimationFrame 逐帧跟踪**——雾湖的 canvas 动画 /
+    // backdrop-filter 重绘会让按钮矩形出现亚像素抖动，逐帧 setAnchor 会让
+    // React 每帧重渲染、composer（含昂贵 backdrop-filter）反复重绘 → 视觉抖动
+    // + 主线程被占用 + 点击被吞（"点击无法响应"）。
+    //
+    // 改为轻量重算：ResizeObserver 观察按钮及少量祖先容器（composer 布局），
+    // 只在尺寸**实际变化**时触发（不随 paint 逐帧）；回调节流到一次 rAF，且
+    // 重算结果与当前锚点差 < ANCHOR_THRESHOLD（2px）时不更新——亚像素抖动
+    // 不触发重渲染。编排器作用域数据加载导致 composer 高度变化时，观察的祖先
+    // 容器尺寸变化 → 触发重算，面板仍贴住触发器；关闭 / 卸载时断开观察者、
+    // 取消节流 rAF，无泄漏。
     useEffect(() => {
       if (!open) return;
       let raf = 0;
       const recompute = () => {
+        raf = 0;
         const next = computeAnchor();
-        if (next) {
-          // 仅位置/宽度实际变化才更新，避免每帧触发重渲染。
-          setAnchor((prev) =>
-            prev && prev.left === next.left && prev.top === next.top && prev.width === next.width
-              ? prev
-              : next,
-          );
-        }
+        if (!next) return;
+        setAnchor((prev) => {
+          if (prev &&
+              Math.abs(prev.left - next.left) < ANCHOR_THRESHOLD &&
+              Math.abs(prev.top - next.top) < ANCHOR_THRESHOLD &&
+              Math.abs(prev.width - next.width) < ANCHOR_THRESHOLD) {
+            return prev; // 亚像素级变化：不更新，避免触发重渲染。
+          }
+          return next;
+        });
       };
-      const loop = () => {
-        recompute();
-        raf = requestAnimationFrame(loop);
+      const schedule = () => {
+        if (raf) return; // 已在本次帧内排队：合并同一帧的多次 resize 回调。
+        raf = requestAnimationFrame(recompute);
       };
-      raf = requestAnimationFrame(loop);
+      // 观察按钮及有限深度祖先：捕捉 composer 布局（高度/宽度）变化导致的按钮
+      // 移动，也覆盖按钮自身尺寸变化；深度有界，避免无谓观察整棵 DOM。
+      const observed = [];
+      let el = buttonRef.current;
+      for (let depth = 0; el && depth <= ANCHOR_OBSERVE_DEPTH; depth++, el = el.parentElement) {
+        observed.push(el);
+      }
+      let observer = null;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(schedule);
+        for (const el of observed) observer.observe(el);
+      }
       return () => {
         if (raf) cancelAnimationFrame(raf);
+        if (observer) observer.disconnect();
       };
     }, [open, computeAnchor]);
 

@@ -21,8 +21,8 @@ globalThis.window = globalThis.window || {
 globalThis.document = globalThis.document || { addEventListener() {}, removeEventListener() {} };
 globalThis.fetch = globalThis.fetch || (() => Promise.resolve({ ok: true, json: async () => ({ contextUsage: null }) }));
 
-// RAF 控制：让打开期间的锚点跟踪循环（requestAnimationFrame）在测试里可手动
-// 推进——驱动按钮移动后重算锚点，并断言关闭时取消动画帧。
+// RAF 控制：打开后的锚点重算只通过 ResizeObserver 回调（节流到 rAF），不再有
+// 逐帧跟踪循环；测试里手动推进 rAF 队列以执行节流后的重算。
 const rafQueue = new Map();
 let rafSeq = 0;
 globalThis.requestAnimationFrame = (cb) => { const id = ++rafSeq; rafQueue.set(id, cb); return id; };
@@ -32,6 +32,17 @@ const rafTick = () => {
   rafQueue.clear();
   for (const cb of cbs) cb();
 };
+
+// ResizeObserver 控制：记录观察的元素与断开状态，让测试可手动触发一次 resize
+// 回调（模拟布局变化），并断言观察范围与关闭时的清理。
+class FakeResizeObserver {
+  constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = false; FakeResizeObserver.instances.push(this); }
+  observe(el) { this.observed.push(el); }
+  unobserve() {}
+  disconnect() { this.disconnected = true; }
+}
+FakeResizeObserver.instances = [];
+globalThis.ResizeObserver = FakeResizeObserver;
 
 // Fake React: createElement builds a plain element tree; hooks are no-ops so
 // the mount/panel fetch never runs here. Usage is injected via the optional
@@ -69,14 +80,17 @@ function findByType(node, type) {
 }
 
 /** Expand function components (like the inner Gauge) so svg/circle elements are visible. */
-function render(node) {
+function render(node, parent = null) {
   if (node == null) return node;
   if (typeof node === "string" || typeof node === "number") return node;
-  if (Array.isArray(node)) return node.map(render);
+  if (Array.isArray(node)) return node.map((n) => render(n, parent));
   if (typeof node === "object") {
-    if (typeof node.type === "function") return render(node.type(node.props || {}));
-    const out = { type: node.type, props: node.props, children: node.children ? render(node.children) : [] };
-    // 模拟 React：把 ref 挂到渲染出的元素上，供 getBoundingClientRect 读取。
+    if (typeof node.type === "function") return render(node.type(node.props || {}), parent);
+    const out = { type: node.type, props: node.props };
+    // 模拟 React：把 ref 挂到渲染出的元素上，供 getBoundingClientRect 读取；
+    // 同时串起 parentElement 链，供 ResizeObserver 观察按钮及其容器。
+    out.children = node.children ? render(node.children, out) : [];
+    out.parentElement = parent;
     if (node.props && node.props.ref) node.props.ref.current = out;
     return out;
   }
@@ -387,7 +401,7 @@ test("percent ≥ 85 turns ring, header percent, and Total red", () => {
   assert.equal(progress.props.stroke, "var(--panel-bad)");
 });
 
-test("panel re-anchors to the trigger when the button moves while open; clamped to viewport; cleans up on close", () => {
+test("panel anchors on open once (no per-frame rAF loop); ResizeObserver re-anchors on layout change above threshold; sub-pixel jitter does not re-render; cleans up on close", () => {
   // 用可派发事件的 window：打开期间的关闭监听（scroll → close）可被驱动。
   const winListeners = new Map();
   const testWindow = {
@@ -406,16 +420,17 @@ test("panel re-anchors to the trigger when the button moves while open; clamped 
   const prevWindow = globalThis.window;
   globalThis.window = testWindow;
   try {
+    FakeResizeObserver.instances = [];
     const mount = createMount();
     const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage };
     let root = mount.render(props);
-    mount.flush(); // 挂载 effect（取一次数据）；未打开，无 RAF。
+    mount.flush(); // 挂载 effect（取一次数据）；未打开，无观察者、无 RAF。
 
-    // 按钮初始位置（打开时按钮已就位）。
+    // 按钮初始位置（打开时按钮已就位）：打开瞬间用 computeAnchor 定位一次。
     mount.buttonRect = { left: 100, top: 200, width: 22, height: 22 };
-    root.props.onMouseEnter(); // 打开：用当前矩形计算锚点。
+    root.props.onMouseEnter(); // 打开：用当前矩形计算锚点并 setOpen(true)。
     root = mount.render(props);
-    mount.flush(); // 打开期间关闭 + 锚点跟踪 effect → 调度 RAF。
+    mount.flush(); // 打开期间 effect → 建立 ResizeObserver（观察按钮 + 容器）。
 
     const popoverOf = (r) => r.children.find((c) => c && c.props && c.props.className === "cu-meter-popover");
     let popover = popoverOf(root);
@@ -424,41 +439,57 @@ test("panel re-anchors to the trigger when the button moves while open; clamped 
     assert.equal(popover.props.style.left, 100);
     assert.equal(popover.props.style.top, 200);
     assert.equal(popover.props.style.transform, "translateY(calc(-100% - 8px))");
-    assert.ok(rafQueue.size >= 1, "opening should schedule the anchor-tracking RAF loop");
+    // 关键修复：打开不再调度逐帧 RAF 跟踪循环（雾湖下不再每帧重渲染）。
+    assert.equal(rafQueue.size, 0, "opening must not schedule a per-frame RAF loop");
 
-    // 按钮未动时下一帧重算不改变锚点（稳定，不跳动）。
-    rafTick();
-    root = mount.render(props);
-    mount.flush();
-    popover = popoverOf(root);
-    assert.equal(popover.props.style.left, 100);
-    assert.equal(popover.props.style.top, 200);
+    // ResizeObserver 观察按钮及其容器（composer 布局）。
+    assert.equal(FakeResizeObserver.instances.length, 1, "open should create exactly one ResizeObserver");
+    const ro = FakeResizeObserver.instances[0];
+    const button = findByType(root, "button");
+    assert.ok(ro.observed.includes(button), "ResizeObserver should observe the button");
+    assert.ok(button.parentElement, "button should have a container for the observer");
+    assert.ok(ro.observed.includes(button.parentElement), "ResizeObserver should observe the button container");
+    assert.ok(ro.observed.length >= 2, "ResizeObserver should observe button + container");
 
-    // 按钮移动（模拟编排器布局变化），下一帧重算锚点 → 面板跟到新位置。
+    // 布局变化超过阈值（>2px）：ResizeObserver 回调 → 节流 rAF → 重算锚点。
     mount.buttonRect = { left: 320, top: 640, width: 22, height: 22 };
+    ro.cb();
+    assert.equal(rafQueue.size, 1, "resize callback should schedule exactly one throttled recompute");
     rafTick();
     root = mount.render(props);
     mount.flush();
     popover = popoverOf(root);
-    assert.ok(popover, "panel should stay open after the button moves");
+    assert.ok(popover, "panel should stay open after the layout change");
     assert.equal(popover.props.style.left, 320);
     assert.equal(popover.props.style.top, 640);
 
+    // 亚像素抖动（<2px）：重算不更新锚点（不触发重渲染，雾湖下不抖）。
+    mount.buttonRect = { left: 320.5, top: 640.4, width: 22, height: 22 };
+    ro.cb();
+    rafTick();
+    root = mount.render(props);
+    mount.flush();
+    popover = popoverOf(root);
+    assert.equal(popover.props.style.left, 320, "sub-pixel jitter must not move the panel");
+    assert.equal(popover.props.style.top, 640, "sub-pixel jitter must not move the panel");
+
     // 视口 clamp：按钮移到右缘，left 被夹到 innerWidth - width - 8。
     mount.buttonRect = { left: 790, top: 500, width: 22, height: 22 };
+    ro.cb();
     rafTick();
     root = mount.render(props);
     mount.flush();
     popover = popoverOf(root);
     assert.equal(popover.props.style.left, 800 - 280 - 8); // 512
 
-    // 关闭（scroll）→ 取消 RAF 动画帧，观察者清理，无泄漏。
+    // 关闭（scroll）→ 断开 ResizeObserver、取消节流 rAF，无泄漏。
     testWindow.dispatch("scroll");
     root = mount.render(props);
     mount.flush();
     popover = popoverOf(root);
     assert.ok(!popover, "scroll should close the panel");
-    assert.equal(rafQueue.size, 0, "anchor-tracking RAF loop should be cancelled on close");
+    assert.equal(rafQueue.size, 0, "throttle rAF should be cancelled on close");
+    assert.equal(ro.disconnected, true, "ResizeObserver should be disconnected on close");
   } finally {
     globalThis.window = prevWindow;
   }
