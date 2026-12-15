@@ -245,12 +245,14 @@ test("keyboard focus opens the panel; hover ghost applies to the trigger", () =>
   const button0 = root.children.find((child) => child && child.type === "button");
   assert.equal(button0.props.style.background, "transparent");
 
-  // focus → 面板打开 + ghost 底。
+  // focus → 面板打开 + ghost 底；焦点环是**中性细环**，不应用 accent 蓝环
+  // （无蓝色背景块）。
   button0.props.onFocus();
   root = mount.render(props);
   const button1 = root.children.find((child) => child && child.type === "button");
   assert.equal(button1.props.style.background, "var(--ghost-hover)");
-  assert.equal(button1.props.style.boxShadow, "0 0 0 1.5px var(--accent)");
+  assert.equal(button1.props.style.boxShadow, "0 0 0 1px var(--border-strong)");
+  assert.doesNotMatch(button1.props.style.boxShadow, /var\(--accent\)/);
   const popover = root.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
   assert.ok(popover, "focus should open the panel");
 

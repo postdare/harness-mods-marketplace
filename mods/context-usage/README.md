@@ -2,7 +2,7 @@
 
 输入框右下角的「上下文用量」指示器，按 assistant-ui `ComposerContext` 的结构与行为实现，但视觉用 harness token 融入 harness UI：
 
-- **触发器是一个纯圆环**（无按钮背景/边框/投影）：外圈 track（`var(--border-strong)`）+ 前景 arc（`var(--accent)`），`stroke-dashoffset` 随 `(System + Tools + Messages) / maxTokens` 填充；悬停/聚焦时用圆形 ghost 底（`--ghost-hover`）轻微提示，焦点环用 accent 细环。
+- **触发器是一个纯圆环**（无按钮背景/边框/投影）：外圈 track（`var(--border-strong)`）+ 前景 arc（`var(--accent)`），`stroke-dashoffset` 随 `(System + Tools + Messages) / maxTokens` 填充；悬停/聚焦时用圆形 ghost 底（`--ghost-hover`）轻微提示，焦点用中性细环（`--border-strong`，极细、无 accent 蓝环，点击后不出现蓝色背景块）。
 - **面板在 hover / 键盘 focus 时打开**（点击也可打开，不冲突），内容：header「上下文用量」+ 大百分比 → System/Tools/Messages 三段堆叠条（固定 `--panel-accent` 递增透明度，宽度按各段占总窗口比例）→ 分段明细（圆点 + 标签 + k 数值）→ 分隔线 → Total 行（`Total 74k / 200k`）。
 - **超过 85%**（含）进入告警态：ring arc、header 百分比、Total 数字变红（`--panel-bad`）。
 - 数值以 **k** 显示（`12k` / `8k` / `54k` / `74k` / `200k`；`<1k` 原样）。
@@ -34,7 +34,7 @@ harness mods install postdare/harness-mods-marketplace#mods/context-usage
 ## 实现说明
 
 - 数据契约：`thread` 作用域读线程级 `/thread/:id/context`；`orchestrator` 作用域读 `/orchestrator/context?project=<projectId>`（`chip` 契约 `projectId`，无则省略参数）；`project` / 其他作用域渲染 `null`。编排器无会话时返回 `{ contextUsage: null }`，按钮只显圆环（0%），面板显 `—`。
-- 触发器形态：**纯圆环**（SVG `viewBox 0 0 16 16`，`r=6`，背景环 `var(--border-strong)` + 进度环 `var(--accent)`，`strokeDasharray/offset` 由 `ringGeometry(percent)` 计算），无文字、无按钮背景/边框/投影；数字放入 `aria-label` / `title`（如 `182k / 200k`）便于识别与无障碍。hover/focus 时用圆形 `--ghost-hover` 底、焦点用 accent 细环。
+- 触发器形态：**纯圆环**（SVG `viewBox 0 0 16 16`，`r=6`，背景环 `var(--border-strong)` + 进度环 `var(--accent)`，`strokeDasharray/offset` 由 `ringGeometry(percent)` 计算），无文字、无按钮背景/边框/投影；数字放入 `aria-label` / `title`（如 `182k / 200k`）便于识别与无障碍。hover/focus 时用圆形 `--ghost-hover` 底、焦点用中性细环（`--border-strong`，不用 accent 蓝环）。
 - 打开方式：**hover / 键盘 focus**（wrapper `onMouseEnter/onMouseLeave` + 按钮 `onFocus/onBlur`，移出用 140ms 延迟便于指针移到面板；点击也可打开）。面板打开期间点外部 / 滚动 / 缩放关闭（`pointerdown` / `scroll` / `resize`）。
 - 面板样式：harness popover——`var(--surface-popover)` 背景、`1px var(--border)` 边框、`var(--radius-panel)` 圆角、`var(--shadow-popover)` 投影、`var(--cds-fs-caption)` 字号、`tabular-nums` 数字；明暗主题自动跟随（token 双套）。
 - 三段归纳（纯函数 `groupCategories`）：`System` = `System prompt`；`Tools` = `Tool definitions` + `Tool calls` + `Tool results`；`Messages` = `User messages` + `Assistant messages` + `Assistant thinking`。`free` / `buffer` / `deferred` 行不计入。categories 为空时三段显示 `—`，面板退化为只显 `Total`。

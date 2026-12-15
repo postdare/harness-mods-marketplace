@@ -144,7 +144,8 @@ export default function createMod({ React }) {
 
   const wrapStyle = { display: "inline-flex", minWidth: 0 };
   // 触发器是**纯圆环**：无背景/边框/投影；hover/focus 时用圆形 ghost 底
-  // （--ghost-hover）轻微提示，焦点环用 accent 细环，融入 harness UI。
+  // （--ghost-hover）轻微提示。焦点用**中性细环**（--border-strong）而非
+  // accent 蓝环：鼠标点击后不会在圆环周围出现蓝色背景块，融入 harness UI。
   const buttonStyle = {
     display: "inline-flex",
     alignItems: "center",
@@ -161,7 +162,9 @@ export default function createMod({ React }) {
     transition: "background-color var(--dur-base) var(--ease-swift), box-shadow var(--dur-base) var(--ease-swift)",
   };
   const hoverButtonStyle = { background: "var(--ghost-hover)" };
-  const focusButtonStyle = { boxShadow: "0 0 0 1.5px var(--accent)" };
+  // 焦点环：极细、中性（--border-strong）、几乎无感；不应用 accent 蓝环，
+  // 避免点击后出现一圈蓝色背景/边框块（用户反馈）。
+  const focusButtonStyle = { boxShadow: "0 0 0 1px var(--border-strong)" };
 
   // 面板用 harness popover 样式：surface-popover / border / radius-panel /
   // shadow-popover / caption 字号 / tabular-nums。
