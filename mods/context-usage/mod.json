@@ -2,9 +2,11 @@
   "id": "postdare/context-usage",
   "name": "上下文用量",
   "version": "1.0.0",
-  "slots": [
-    "composer.above"
-  ],
+  "contributes": {
+    "composer.action": [
+      { "id": "ctx-usage", "label": "上下文用量", "kind": "status", "view": "ctx-usage" }
+    ]
+  },
   "permissions": [],
   "ui": "ui.js"
 }

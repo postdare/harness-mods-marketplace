@@ -34,22 +34,21 @@ const fakeUsage = {
   ],
 };
 
-test("createMod returns a composer.above renderer", () => {
+test("createMod returns a chips.ctx-usage renderer", () => {
   const mod = createMod({ React });
-  assert.ok(mod["composer.above"]);
+  assert.ok(mod.chips["ctx-usage"]);
 });
 
 test("non-thread scopes render null", () => {
-  const view = createMod({ React })["composer.above"];
-  assert.equal(view({ theme: "dark", visible: true, scope: null }), null);
-  assert.equal(view({ theme: "dark", visible: true, scope: { kind: "project", id: "p1" } }), null);
-  assert.equal(view({ theme: "dark", visible: true, scope: { kind: "orchestrator", id: "global" } }), null);
-  assert.equal(view({ theme: "dark", visible: false, scope: { kind: "thread", id: "t1" } }), null);
+  const view = createMod({ React }).chips["ctx-usage"];
+  assert.equal(view({ theme: "dark", scope: null }), null);
+  assert.equal(view({ theme: "dark", scope: { kind: "project", id: "p1" } }), null);
+  assert.equal(view({ theme: "dark", scope: { kind: "orchestrator", id: "global" } }), null);
 });
 
 test("thread scope renders a button carrying used/max text", () => {
-  const view = createMod({ React })["composer.above"];
-  const root = view({ theme: "dark", visible: true, scope: { kind: "thread", id: "t1" }, usage: fakeUsage });
+  const view = createMod({ React }).chips["ctx-usage"];
+  const root = view({ theme: "dark", scope: { kind: "thread", id: "t1" }, usage: fakeUsage });
   assert.equal(root.type, "div");
   assert.match(root.props.className, /cu-meter-wrap/);
   const button = root.children.find((child) => child && child.type === "button");
@@ -57,11 +56,11 @@ test("thread scope renders a button carrying used/max text", () => {
   assert.equal(button.props["aria-label"], "上下文用量");
   const label = textOf(button);
   assert.match(label, /182k\s*\/\s*200k/, `button text should carry used/max, got "${label}"`);
-  // 无窗口：maxTokens 为 null 时只显已用。
-  const noWindow = view({ theme: "dark", visible: true, scope: { kind: "thread", id: "t1" },
+  // 无窗口：maxTokens 为 null 时只显「用量」（不显已用数字）。
+  const noWindow = view({ theme: "dark", scope: { kind: "thread", id: "t1" },
     usage: { ...fakeUsage, maxTokens: null, percentage: null } });
   const button2 = noWindow.children.find((child) => child && child.type === "button");
-  assert.match(textOf(button2), /已用\s*182k/);
+  assert.match(textOf(button2), /^用量$/);
 });
 
 test("groupCategories maps categories to System/Tools/Messages", () => {

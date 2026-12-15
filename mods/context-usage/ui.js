@@ -1,8 +1,10 @@
-// 上下文用量指示器（composer.above）
+// 上下文用量指示器（composer.action）
 //
-// 复刻 Claude 样式的「上下文用量」入口：输入框上方的「用量」按钮，点击弹出
-// 面板，展示顶部进度条 + System / Tools / Messages 分项 + Total/上限。
+// 复刻 Claude 样式的「上下文用量」入口：输入框右下角的「用量」按钮，点击在
+// 按钮旁弹出面板，展示顶部进度条 + System / Tools / Messages 分项 + Total/上限。
 //
+// 作为 composer.action 贡献点挂载：manifest 声明 kind:"status"（只读状态 chip），
+// host 把它渲染为 Mod 的 React 组件（chips["ctx-usage"]），可承载点击弹面板。
 // 数据契约（只读，不改宿主）：
 //   GET /thread/:id/context  → { contextUsage: ContextUsage }
 //   仅 scope.kind === "thread" 时有该端点；其他 scope 渲染 null。
@@ -50,7 +52,7 @@ export default function createMod({ React }) {
   const h = React.createElement;
   const { useState, useEffect, useCallback, useRef } = React;
 
-  const wrapStyle = { display: "flex", justifyContent: "flex-end", minWidth: 0 };
+  const wrapStyle = { display: "inline-flex", minWidth: 0 };
   const buttonStyle = {
     display: "inline-flex",
     alignItems: "center",
@@ -129,11 +131,12 @@ export default function createMod({ React }) {
   }
 
   function Meter(props) {
-    if (props.visible === false) return null;
+    // chip 契约 props：{ projectId, scope, theme }。非 thread scope 没有线程级
+    // /thread/:id/context 端点，渲染 null。
     const scopeId = props.scope && props.scope.kind === "thread" ? props.scope.id : null;
     if (!scopeId) return null;
 
-    // 测试/预览可注入 usage；宿主只传插槽契约 props，此时走挂载 fetch。
+    // 测试/预览可注入 usage；宿主只传 chip 契约 props，此时走挂载 fetch。
     const injectedUsage = props.usage;
     const [open, setOpen] = useState(false);
     const [fetchedUsage, setFetchedUsage] = useState(null);
@@ -187,11 +190,11 @@ export default function createMod({ React }) {
     const hasWindow = usedTokens !== null && maxTokens !== null;
     const fillPercent = hasWindow ? Math.max(0, Math.min(100, (usedTokens / maxTokens) * 100)) : 0;
 
+    // 按钮文本：有已用+上限窗口时显示「已用 / 上限」（如 `182k / 200k`），
+    // 无窗口（缺上限、无数据或失败）时只显示「用量」。
     let buttonLabel = "用量";
-    if (usedTokens !== null) {
-      buttonLabel = hasWindow
-        ? `${formatTokens(usedTokens)} / ${formatTokens(maxTokens)}`
-        : `已用 ${formatTokens(usedTokens)}`;
+    if (hasWindow) {
+      buttonLabel = `${formatTokens(usedTokens)} / ${formatTokens(maxTokens)}`;
     }
 
     const groups = groupCategories(usage ? usage.categories : null);
@@ -283,5 +286,5 @@ export default function createMod({ React }) {
     );
   }
 
-  return { "composer.above": Meter };
+  return { chips: { "ctx-usage": Meter } };
 }
