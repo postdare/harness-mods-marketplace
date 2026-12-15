@@ -1,48 +1,8 @@
-// The host owns the slot. Its negative z-index stays inside the isolated shell.
 const css = `
-.app-shell:has(> [data-mod-slot="overlay.ambient"] .mist-lake) { isolation:isolate }
-.app-shell > [data-mod-slot="overlay.ambient"]:has(.mist-lake) { z-index:-1 }
-.mist-lake { display:none }
-.app-shell > [data-mod-slot="overlay.ambient"] .mist-lake { display:block; position:absolute; inset:0; pointer-events:none }
+.mist-lake { position:absolute; inset:0; pointer-events:none }
 .mist-lake::after { content:'';position:absolute;inset:45% -12% 23%;background:radial-gradient(ellipse 60% 19% at 45% 55%,var(--lake-mist),transparent) }
 @keyframes lakeDrift { to {transform:translateX(10%);opacity:.42} }
 @media(prefers-reduced-motion:no-preference){.mist-lake::after{animation:lakeDrift 19s ease-in-out infinite alternate}}
-@media not (forced-colors:active) {
-  .app-shell #workspace > header.workspace-topbar > :is(span.bg-surface-1,.thread-topbar),
-  .app-shell #thread-pane, .app-shell #resource-pane > .workspace-topbar { background-color:transparent }
-  .app-shell .workspace-grid > aside.bg-surface-1,
-  .app-shell #resource-pane:not([data-wide="true"]) {
-    background-color:color-mix(in srgb,var(--surface-1) 29%,transparent);
-    backdrop-filter:blur(2px);
-  }
-  .app-shell .cds-drawer-panel > aside { background-color:transparent }
-  .app-shell .cds-drawer-panel:has(> aside) {
-    background-color:color-mix(in srgb,var(--surface-1) 82%,transparent);
-    backdrop-filter:blur(18px);
-  }
-  @media (width < 900px) {
-    .app-shell #resource-pane:not([data-wide="true"]) {
-      background-color:var(--surface-0);
-      backdrop-filter:none;
-    }
-  }
-  .app-shell #workspace .cds-composer:not(.cds-composer-drag) {
-    isolation:isolate;
-    background-color:transparent;
-  }
-  /* 只模糊装饰层，避免改变输入框内 fixed 浮层的定位参照系。 */
-  .app-shell #workspace .cds-composer:not(.cds-composer-drag)::before {
-    content:"";
-    position:absolute;
-    inset:0;
-    z-index:-1;
-    pointer-events:none;
-    border-radius:inherit;
-    background-color:color-mix(in srgb,var(--surface-2) 78%,transparent);
-    backdrop-filter:blur(14px);
-  }
-}
-@media(forced-colors:active){.app-shell .mist-lake.mist-lake{visibility:hidden}}
 `;
 
 function draw(canvas, dark) {
@@ -114,18 +74,15 @@ export default function createMod({React}) {
     React.useLayoutEffect(()=>{
       const canvas=ref.current;
       if(!canvas) return;
-      const root=canvas.ownerDocument.documentElement;
       const repaint=()=>{
-        const dark=(root.dataset.mode || theme)==='dark';
+        const dark=theme==='dark';
         canvas.parentElement.style.setProperty('--lake-mist',dark?'#90bbee22':'#ffffffbe');
         draw(canvas,dark);
       };
-      const mode=new MutationObserver(repaint);
-      mode.observe(root,{attributeFilter:['data-mode']});
       const size=new ResizeObserver(repaint);
       size.observe(canvas);
       repaint();
-      return ()=>{mode.disconnect();size.disconnect()};
+      return ()=>size.disconnect();
     },[theme,visible]);
     if(!visible) return null;
     return React.createElement('div',{className:'mist-lake'},

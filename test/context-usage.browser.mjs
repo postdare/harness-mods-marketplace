@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -44,6 +45,7 @@ test("雾湖开启时用量面板贴住按钮，不撑开输入区滚动范围",
       </main>
     </body>`);
   await page.evaluate(() => { window.fetch = async () => ({ok:false}); });
+  await page.addStyleTag({ content: readFileSync(resolve(root, "src/mods/ambient.css"), "utf8") });
   await page.addScriptTag({ content: bundle.output[0].code });
   const button = page.locator(".cu-meter-button");
   const panel = page.locator(".cu-meter-popover");
