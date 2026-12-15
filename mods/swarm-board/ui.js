@@ -17,6 +17,8 @@ export const STALE_WINDOW_MS = 90_000;
 export const AWAITING_DECISION_WARN_MS = 120_000;
 export const INACTIVE_WARN_MS = 600_000;
 export const TOOL_ERROR_TTL_MS = 600_000;
+/** 已结项（completed / cancelled）workflow 在顶栏保留的时间，到期自动收起。 */
+export const TERMINAL_RETENTION_MS = 30 * 60_000;
 
 const GRAPH_DEFAULTS = {
   nodeWidth: 128, nodeHeight: 64, hGap: 28, vGap: 14, pad: 10, passes: 2,
@@ -113,6 +115,32 @@ export function mirrorEntryView(entry) {
     return { status: "empty", mirror: emptyMirrorView(), revision, error: null };
   }
   return { status: "ready", mirror: normalizeMirrorView(entry.value), revision, error: null };
+}
+
+/**
+ * 顶栏触发按钮可见性判定（纯函数）：
+ * - 存在任意未结项（非 completed / cancelled）workflow → 常驻显示（expiresAt = null）；
+ * - 全部已结项 → 保留最近一次结项后 `TERMINAL_RETENTION_MS`（30 分钟），到期自动收起；
+ * - 无有效记录或非 ready 状态 → 隐藏。
+ */
+export function mirrorTriggerVisibility(entry, now = Date.now()) {
+  if (!isObject(entry) || entry.status !== "ready") return { visible: false, expiresAt: null };
+  const workflows = entry.mirror && isObject(entry.mirror.workflows) ? entry.mirror.workflows : null;
+  if (!workflows) return { visible: false, expiresAt: null };
+  const records = Object.values(workflows).filter((record) => isObject(record) && typeof record.id === "string");
+  if (!records.length) return { visible: false, expiresAt: null };
+  let latestTerminalAt = 0;
+  for (const record of records) {
+    if (record.status !== "completed" && record.status !== "cancelled") {
+      return { visible: true, expiresAt: null };
+    }
+    const endedAt = finite(record.updatedAt) ?? finite(record.lastChangeAt) ?? finite(record.lastObservedAt) ?? finite(entry.mirror.observedAt) ?? 0;
+    if (endedAt > latestTerminalAt) latestTerminalAt = endedAt;
+  }
+  const expiresAt = latestTerminalAt + TERMINAL_RETENTION_MS;
+  return latestTerminalAt > 0 && now < expiresAt
+    ? { visible: true, expiresAt }
+    : { visible: false, expiresAt: null };
 }
 
 /**
@@ -946,7 +974,7 @@ export default function createMod(hostApi) {
       h("span", { style: { minWidth: 0, flex: "1 1 auto", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, alert.text))));
   }
 
-  /** 看板内容：镜像由触发按钮订阅后传进来（单一订阅，按钮靠它决定要不要显示）。 */
+    /** 看板内容：镜像由触发按钮订阅后传进来（单一订阅，按钮靠它决定要不要显示）。 */
   function BoardPanel(props) {
     const entry = isObject(props && props.entry) ? props.entry : { status: "ready", mirror: emptyMirrorView(), revision: 0, error: null };
     const now = useNow(1000);
@@ -977,6 +1005,26 @@ export default function createMod(hostApi) {
         whiteSpace: "nowrap",
       },
     }, view.ageMs === null ? "未观测" : `${formatDuration(view.ageMs)}前${view.stale ? " · 陈旧" : ""}`));
+    if (typeof props?.onClear === "function") {
+      headerBits.push(h("button", {
+        key: "clear",
+        type: "button",
+        "data-mod-swarm-board-clear": "true",
+        title: "清空当前项目的 workflow 看板观测记录",
+        onClick: props.onClear,
+        style: {
+          border: 0,
+          background: "transparent",
+          color: "var(--text-muted)",
+          padding: "1px 5px",
+          borderRadius: 4,
+          cursor: "pointer",
+          fontFamily: "inherit",
+          fontSize: "calc(11px*var(--fs-scale))",
+          lineHeight: 1.4,
+        },
+      }, "清空"));
+    }
     children.push(h("div", { key: "header", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px" } }, headerBits));
 
     if (!selected) {
@@ -1046,28 +1094,22 @@ export default function createMod(hostApi) {
       h("rect", { x: 5.8, y: 9.4, width: 4.4, height: 4.4, rx: 1.2, stroke: "currentColor", strokeWidth: 1.3 }));
   }
 
-  /** 镜像里是否已经有 workflow：按钮的可见性靠它（没有就 return null，不占顶栏位置）。 */
-  function mirrorHasWorkflows(entry) {
-    if (!isObject(entry) || entry.status !== "ready") return false;
-    const workflows = entry.mirror && isObject(entry.mirror.workflows) ? entry.mirror.workflows : null;
-    if (!workflows) return false;
-    return Object.values(workflows).some((record) => isObject(record) && typeof record.id === "string");
-  }
-
   /**
    * 顶栏追加点（`contributes["toolbar.action"]`，`view: "boardTrigger"`）：
    * 一个 32px 图标按钮 + 原生 Popover 面板（`popover="auto"`，进浏览器顶层，不受祖先
    * overflow / transform 影响）。宿主负责排位置和错误边界，按钮样式/浮层/aria 归这里。
    *
    * 可见性：按钮常驻订阅一次 `mirror` 存储（`emitInitial` 初值 + revision 推送）。
-   * 镜像还没读到、或没有任何 workflow 时直接返回 `null`（不在无数据项目里留空洞）。
-   * 看板内容仍然只在 popover 打开时才挂载。
+   * 未结项 workflow 常驻显示；全部已结项后保留 `TERMINAL_RETENTION_MS`（30 分钟）再
+   * 自动收起（单次定时器到期重绘，零轮询）；也可在面板右上角点「清空」立即收起。
    */
   function BoardTrigger(props) {
     const size = TRIGGER_SIZE;
     const projectId = props && typeof props.projectId === "string" ? props.projectId : null;
     const entry = useMirror(projectId);
-    const visible = mirrorHasWorkflows(entry);
+    const [, setExpireTick] = React.useState(0);
+    const visibility = mirrorTriggerVisibility(entry, Date.now());
+    const visible = visibility.visible;
     const [open, setOpen] = React.useState(false);
     const [hovered, setHovered] = React.useState(false);
     const triggerRef = React.useRef(null);
@@ -1075,6 +1117,14 @@ export default function createMod(hostApi) {
     const idRef = React.useRef(null);
     if (idRef.current === null) idRef.current = `harness-swarm-board-overlay-${++overlayInstances}`;
     const panelId = idRef.current;
+
+    React.useEffect(() => {
+      if (!visibility.visible || visibility.expiresAt === null) return undefined;
+      if (typeof setTimeout !== "function") return undefined;
+      const delay = Math.max(0, visibility.expiresAt - Date.now()) + 50;
+      const timer = setTimeout(() => setExpireTick((n) => n + 1), delay);
+      return () => { if (typeof clearTimeout === "function") clearTimeout(timer); };
+    }, [visibility.visible, visibility.expiresAt]);
 
     const place = () => {
       if (typeof window === "undefined" || typeof window.innerWidth !== "number") return;
@@ -1162,6 +1212,13 @@ export default function createMod(hostApi) {
       },
     }, h(TriggerIcon));
 
+    const clearMirror = storage && typeof storage.delete === "function"
+      ? () => {
+          close();
+          try { void Promise.resolve(storage.delete(MIRROR_KEY)).catch(() => {}); } catch { /* ignore */ }
+        }
+      : undefined;
+
     const panel = h("div", {
       ref: panelRef,
       id: panelId,
@@ -1202,7 +1259,7 @@ export default function createMod(hostApi) {
         fontFamily: "var(--font-sans)",
         fontSize: "calc(12px*var(--fs-scale))",
       },
-    }, open ? h(BoardPanel, { entry }) : null);
+    }, open ? h(BoardPanel, { entry, onClear: clearMirror }) : null);
 
     return h("span", { style: { display: "inline-flex" }, "data-mod-swarm-board-entry": "toolbar.action" }, button, panel);
   }

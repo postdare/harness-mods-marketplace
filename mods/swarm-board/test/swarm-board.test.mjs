@@ -16,6 +16,7 @@ import createMod, {
   INACTIVE_WARN_MS,
   MIRROR_KEY,
   STALE_WINDOW_MS,
+  TERMINAL_RETENTION_MS,
   TOOL_ERROR_TTL_MS,
   classifyMirror,
   classifyUnit,
@@ -24,6 +25,7 @@ import createMod, {
   layoutGraph,
   legendItems,
   mirrorEntryView,
+  mirrorTriggerVisibility,
   placeOverlay,
   normalizeMirrorView,
   subscribeMirror,
@@ -1471,6 +1473,53 @@ test("popover 定位：宽度自适应并在视口内 clamp，下面放不下就
   const tiny = placeOverlay({ left: 100, right: 132, top: 4, bottom: 36 }, 200, 400, 200);
   assert.equal(tiny.width, 240);
   assert.equal(tiny.left, 8);
+});
+
+test("触发按钮可见性：进行中常驻，已结项保留 30 分钟后自动收起", () => {
+  const now = 1_700_000_000_000;
+  const makeEntry = (workflows) => ({ status: "ready", mirror: { version: 1, observedAt: now, observedBy: null, workflows, lastToolError: null }, revision: 1, error: null });
+
+  const running = mirrorTriggerVisibility(makeEntry({
+    "wf-a": { id: "wf-a", status: "running", updatedAt: now - TERMINAL_RETENTION_MS * 3 },
+  }), now);
+  assert.deepEqual(running, { visible: true, expiresAt: null }, "进行中即使很久也常驻显示");
+
+  const recentDone = mirrorTriggerVisibility(makeEntry({
+    "wf-a": { id: "wf-a", status: "completed", updatedAt: now - 5 * 60_000 },
+  }), now);
+  assert.equal(recentDone.visible, true, "刚结项 5 分钟仍在保留期内");
+  assert.equal(recentDone.expiresAt, now - 5 * 60_000 + TERMINAL_RETENTION_MS);
+
+  const expiredDone = mirrorTriggerVisibility(makeEntry({
+    "wf-a": { id: "wf-a", status: "completed", updatedAt: now - TERMINAL_RETENTION_MS - 1 },
+    "wf-b": { id: "wf-b", status: "cancelled", updatedAt: now - TERMINAL_RETENTION_MS - 60_000 },
+  }), now);
+  assert.deepEqual(expiredDone, { visible: false, expiresAt: null }, "全部结项超过 30 分钟自动收起");
+});
+
+test("面板清空按钮：点击后调用 storage.delete('mirror') 并收起 popover", () => {
+  const now = Date.now();
+  const deleted = [];
+  const base = fakeStorage({ found: true, revision: 2, value: richMirror(now) });
+  const storage = {
+    ...base,
+    delete(key) { deleted.push(key); base.push({ found: false, revision: 3 }); },
+  };
+  const board = mountBoard(storage);
+  try {
+    board.render();
+    let tree = board.render();
+    const popover = findAll(tree, (node) => node.props?.["data-mod-swarm-board-popover"] === "true")[0];
+    popover.props.onToggle({ currentTarget: { matches: (sel) => sel === ":popover-open", focus() {} } });
+    tree = board.render();
+    const clearBtn = findAll(tree, (node) => node.props?.["data-mod-swarm-board-clear"] === "true")[0];
+    assert.ok(clearBtn, "展开面板后右上角有清空按钮");
+    clearBtn.props.onClick();
+    assert.deepEqual(deleted, [MIRROR_KEY]);
+    assert.equal(board.render(), null, "清空后顶栏按钮立刻消失");
+  } finally {
+    board.harness.dispose();
+  }
 });
 
 test("时长格式与配色映射", () => {
