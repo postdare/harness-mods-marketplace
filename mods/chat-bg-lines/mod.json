@@ -1,9 +1,9 @@
 {
   "id": "postdare/chat-bg-lines",
   "name": "线条背景",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "slots": [
-    "chat.background"
+    "overlay.ambient"
   ],
   "permissions": [],
   "ui": "ui.js"

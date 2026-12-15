@@ -9,12 +9,11 @@ export default function createMod({ React }) {
   const GLOW = "color-mix(in srgb, var(--accent) 10%, transparent)";
 
   return {
-    "chat.background": function Lines() {
+    "overlay.ambient": function Lines() {
       return h("div", {
         style: {
           position: "absolute",
           inset: 0,
-          backgroundColor: "var(--surface-0)",
           backgroundImage: [
             `linear-gradient(to right, ${LINE} 1px, transparent 1px)`,
             `linear-gradient(to bottom, ${LINE} 1px, transparent 1px)`,
