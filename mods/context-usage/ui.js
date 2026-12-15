@@ -10,7 +10,10 @@
 // 数据契约（只读，不改宿主）：
 //   thread scope：       GET /thread/:id/context                          → { contextUsage }
 //   orchestrator scope： GET /orchestrator/context?project=<projectId>    → { contextUsage: ContextUsage | null }
-//   project / 其他 scope 渲染 null。
+//   project scope：      宿主把「编排器作用域」（threadId 为 null、projectRef 非空）呈现为
+//                        {kind:"project", id:selectedProjectId}，无独立 orchestrator 标识；
+//                        project scope 也映射到编排器端点（与 orchestrator 同源）。
+//   无 scope / 其他 scope 渲染 null。
 //   orchestrator 无会话时返回 { contextUsage: null }：按钮只显圆环（0%），面板显「—」。
 //   ContextUsage 见 ../harness/shared/interaction.ts（usedTokens / maxTokens /
 //   categories）。分类 name 由 usageFromEntries 生成：System prompt、Tool
@@ -124,13 +127,18 @@ export function usageView(usage) {
 /**
  * 数据端点：按 scope 决定只读上下文用量接口。
  *   thread scope       → /thread/:id/context
- *   orchestrator scope → /orchestrator/context?project=<projectId>（无 projectId 时省略参数）
- *   project / 其他 / 无 scope → null（渲染 null）
+ *   project / orchestrator scope → /orchestrator/context?project=<projectId>（无 projectId 时省略参数）
+ *   无 scope / 其他 scope → null（渲染 null）
+ *
+ * 说明：宿主在编排器作用域（threadId=null、projectRef 非空）给 composer.action 注入点
+ * 传 {kind:"project", id:selectedProjectId}，没有独立 orchestrator 标识；因此 project
+ * scope 也映射到编排器端点（编排器有会话时显示真实用量，无会话时返回
+ * {contextUsage:null} → 空环 0%、面板「—」）。
  */
 export function contextEndpoint(scope, projectId) {
   if (!scope) return null;
   if (scope.kind === "thread" && scope.id) return `/thread/${encodeURIComponent(scope.id)}/context`;
-  if (scope.kind === "orchestrator") {
+  if (scope.kind === "project" || scope.kind === "orchestrator") {
     return projectId
       ? `/orchestrator/context?project=${encodeURIComponent(projectId)}`
       : "/orchestrator/context";
@@ -250,9 +258,10 @@ export default function createMod({ React }) {
   }
 
   function Meter(props) {
-    // chip 契约 props：{ projectId, scope, theme }。thread 走 /thread/:id/context，
-    // orchestrator 走 /orchestrator/context?project=<projectId>；project / 其他 scope
-    // 没有对应端点，渲染 null。
+    // chip 契约 props：{ projectId, scope, theme }。thread 走 /thread/:id/context；
+    // project / orchestrator scope 走 /orchestrator/context?project=<projectId>
+    // （宿主把编排器作用域呈现为 {kind:"project"}，故 project 也映射编排器端点）；
+    // 无 scope / 其他 scope 没有对应端点，渲染 null。
     const endpoint = contextEndpoint(props.scope, props.projectId);
     if (!endpoint) return null;
 

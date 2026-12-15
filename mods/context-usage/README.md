@@ -14,8 +14,8 @@
 - 权限：无（`permissions: []`）
 - 数据来源：宿主只读端点，与内置 ThreadPanel 同源；Mod 不调用任何写接口。
   - `thread` 作用域：`GET /thread/:id/context` → `{ contextUsage }`
-  - `orchestrator` 作用域：`GET /orchestrator/context?project=<projectId>` → `{ contextUsage: ContextUsage | null }`（`chip` 契约 `projectId` 带 `project` 参数；无编排器会话时返回 `null`，按钮只显圆环、面板显 `—`）
-  - `project` / 其他作用域：渲染 `null`
+  - `project` / `orchestrator` 作用域：`GET /orchestrator/context?project=<projectId>` → `{ contextUsage: ContextUsage | null }`（`chip` 契约 `projectId` 带 `project` 参数；无编排器会话时返回 `null`，按钮只显圆环、面板显 `—`）。宿主把编排器作用域（无活动线程）呈现为 `{kind:"project"}`，故 `project` 作用域也映射到编排器端点
+  - 无 `scope` / 其他作用域：渲染 `null`
 
 ## 安装
 
@@ -33,7 +33,7 @@ harness mods install postdare/harness-mods-marketplace#mods/context-usage
 
 ## 实现说明
 
-- 数据契约：`thread` 作用域读线程级 `/thread/:id/context`；`orchestrator` 作用域读 `/orchestrator/context?project=<projectId>`（`chip` 契约 `projectId`，无则省略参数）；`project` / 其他作用域渲染 `null`。编排器无会话时返回 `{ contextUsage: null }`，按钮只显圆环（0%），面板显 `—`。
+- 数据契约：`thread` 作用域读线程级 `/thread/:id/context`；`project` / `orchestrator` 作用域读 `/orchestrator/context?project=<projectId>`（`chip` 契约 `projectId`，无则省略参数）；无 `scope` / 其他作用域渲染 `null`。编排器无会话时返回 `{ contextUsage: null }`，按钮只显圆环（0%），面板显 `—`。
 - 触发器形态：**纯正圆环**（SVG `viewBox 0 0 16 16`，`r=6`，背景环 `var(--border-strong)` + 进度环 `var(--accent)`，`strokeDasharray/offset` 由 `ringGeometry(percent)` 计算），无文字、无按钮背景/边框/投影；按钮宽高一致（22px）+ `borderRadius: 50%` 保证正圆、`appearance: none` 去掉原生按钮 chrome——任何状态下**无方形或圆形底色**；数字放入 `aria-label` / `title`（如 `182k / 200k`）便于识别与无障碍。**hover/focus 均不应用任何底色**（无 `--ghost-hover` 灰底），仅键盘聚焦用中性细环（`--border-strong`，圆形跟随，不用 accent 蓝环）。
 - 打开方式：**hover / 键盘 focus**（wrapper `onMouseEnter/onMouseLeave` + 按钮 `onFocus/onBlur`，移出用 140ms 延迟便于指针移到面板；点击也可打开）。面板打开期间点外部 / 滚动 / 缩放关闭（`pointerdown` / `scroll` / `resize`）。
 - 面板样式：harness popover——`var(--surface-popover)` 背景、`1px var(--border)` 边框、`var(--radius-panel)` 圆角、`var(--shadow-popover)` 投影、`var(--cds-fs-caption)` 字号、`tabular-nums` 数字；明暗主题自动跟随（token 双套）。
@@ -51,4 +51,4 @@ harness mods install postdare/harness-mods-marketplace#mods/context-usage
 cd mods/context-usage && node --test
 ```
 
-用 `node:test` + fake React（`createElement` 构建元素树；一个**有状态 mini renderer** 驱动 hover / focus 事件以断言面板打开；`usage` 通过可选 prop 注入）断言：渲染器提供 `chips["ctx-usage"]`、非可渲染作用域（`project` / 其他 / 无 scope）渲染 `null`、`orchestrator` 作用域渲染圆环按钮、`contextEndpoint` 端点选择正确、触发器为**纯圆环**（无背景/边框/投影）、hover / focus 打开面板且面板含 header「上下文用量」、三段堆叠条（`--panel-accent` 递增透明度、宽度按比例）与三段明细（k 显示）、Total 行（`182k / 200k`）、**85% 阈值变红**（ring / 百分比 / Total）、`ringGeometry` / `groupCategories` / `formatTokens` / `isCritical` / `usageView` / `SEGMENT_TINTS` 边界正确。
+用 `node:test` + fake React（`createElement` 构建元素树；一个**有状态 mini renderer** 驱动 hover / focus 事件以断言面板打开；`usage` 通过可选 prop 注入）断言：渲染器提供 `chips["ctx-usage"]`、非可渲染作用域（无 `scope` / 其他）渲染 `null`、`project` / `orchestrator` 作用域渲染圆环按钮、`contextEndpoint` 端点选择正确、触发器为**纯圆环**（无背景/边框/投影）、hover / focus 打开面板且面板含 header「上下文用量」、三段堆叠条（`--panel-accent` 递增透明度、宽度按比例）与三段明细（k 显示）、Total 行（`182k / 200k`）、**85% 阈值变红**（ring / 百分比 / Total）、`ringGeometry` / `groupCategories` / `formatTokens` / `isCritical` / `usageView` / `SEGMENT_TINTS` 边界正确。

@@ -127,11 +127,17 @@ test("createMod returns a chips.ctx-usage renderer", () => {
   assert.ok(mod.chips["ctx-usage"]);
 });
 
-test("non-renderable scopes render null; orchestrator scope renders a ring button", () => {
+test("non-renderable scopes render null; project/orchestrator scope renders a ring button", () => {
   const view = createMod({ React }).chips["ctx-usage"];
   assert.equal(view({ theme: "dark", scope: null }), null);
-  assert.equal(view({ theme: "dark", scope: { kind: "project", id: "p1" } }), null);
-  // orchestrator 不再返回 null：渲染圆环按钮（端点 /orchestrator/context?project=…）。
+  // 编排器作用域（宿主呈现为 {kind:"project"}）：现在渲染圆环按钮（编排器端点）。
+  const proj = render(view({ theme: "dark", scope: { kind: "project", id: "p1" }, projectId: "p1", usage: fakeUsage }));
+  assert.ok(proj, "project scope should render (not null)");
+  assert.equal(proj.type, "div");
+  const projButton = proj.children.find((child) => child && child.type === "button");
+  assert.ok(projButton, "project scope should contain a <button>");
+  assert.equal(projButton.props["aria-label"], "上下文用量 182k / 200k");
+  // orchestrator 同样渲染圆环按钮（端点 /orchestrator/context?project=…）。
   const orch = render(view({ theme: "dark", scope: { kind: "orchestrator", id: "global" }, projectId: "p1", usage: fakeUsage }));
   assert.ok(orch, "orchestrator scope should render (not null)");
   assert.equal(orch.type, "div");
@@ -143,12 +149,16 @@ test("non-renderable scopes render null; orchestrator scope renders a ring butto
 test("contextEndpoint selects the read-only usage endpoint per scope", () => {
   assert.equal(contextEndpoint({ kind: "thread", id: "t1" }, "p1"), "/thread/t1/context");
   assert.equal(contextEndpoint({ kind: "thread", id: "t 1" }, "p1"), "/thread/t%201/context");
+  // project（编排器作用域呈现形式）与 orchestrator 都用编排器端点。
+  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, "p1"), "/orchestrator/context?project=p1");
+  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, "a b"), "/orchestrator/context?project=a%20b");
+  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, null), "/orchestrator/context");
   assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, "p1"), "/orchestrator/context?project=p1");
   assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, "a b"), "/orchestrator/context?project=a%20b");
   assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, null), "/orchestrator/context");
-  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, "p1"), null);
   assert.equal(contextEndpoint(null, "p1"), null);
   assert.equal(contextEndpoint({ kind: "thread", id: null }, "p1"), null);
+  assert.equal(contextEndpoint({ kind: "something-else", id: "x" }, "p1"), null);
 });
 
 test("thread scope renders a pure-ring trigger (no bg/border/shadow), no text label", () => {
