@@ -39,7 +39,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
 | [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | UI | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
-| [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量圆环按钮：System/Tools/Messages 构成与 Total/上限，按钮旁弹层；支持 thread 与 orchestrator 作用域 |
+| [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator 作用域 |
 | [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
 | [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | Bridge | 低 | 连续重复工具调用时追加提醒 |
 | [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | Bridge | 低 | 回合统计，以状态条投影到输入框上方 |

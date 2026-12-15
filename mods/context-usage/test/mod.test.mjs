@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import createMod, { formatTokens, groupCategories, ringGeometry, contextEndpoint } from "../ui.js";
+import createMod, {
+  formatTokens,
+  groupCategories,
+  ringGeometry,
+  contextEndpoint,
+  usageView,
+  isCritical,
+  CRITICAL_PERCENT,
+  SEGMENT_TINTS,
+} from "../ui.js";
+
+// 测试用全局：hover/focus 打开会读 window 尺寸并 fetch 端点；stub 掉避免副作用。
+globalThis.window = globalThis.window || { innerWidth: 800 };
+globalThis.document = globalThis.document || { addEventListener() {}, removeEventListener() {} };
+globalThis.fetch = globalThis.fetch || (() => Promise.resolve({ ok: true, json: async () => ({ contextUsage: null }) }));
 
 // Fake React: createElement builds a plain element tree; hooks are no-ops so
 // the mount/panel fetch never runs here. Usage is injected via the optional
@@ -49,6 +63,41 @@ function render(node) {
   return node;
 }
 
+/**
+ * 有状态 mini renderer：支持 useState/useRef 在多次渲染间保留，便于驱动
+ * hover / focus 事件并断言面板打开。refs[i].current 可预先注入用于
+ * getBoundingClientRect。
+ */
+function createMount() {
+  const state = [];
+  const refs = [];
+  let idx = 0;
+  const statefulReact = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    useState: (initial) => {
+      const i = idx++;
+      if (!(i in state)) state[i] = initial;
+      return [state[i], (v) => { state[i] = typeof v === "function" ? v(state[i]) : v; }];
+    },
+    useEffect: () => {},
+    useCallback: (fn) => fn,
+    useRef: () => {
+      const i = idx++;
+      if (!refs[i]) refs[i] = { current: null };
+      return refs[i];
+    },
+  };
+  const view = createMod({ React: statefulReact }).chips["ctx-usage"];
+  return {
+    state,
+    refs,
+    render(props) {
+      idx = 0;
+      return render(view(props));
+    },
+  };
+}
+
 const fakeUsage = {
   usedTokens: 182000,
   maxTokens: 200000,
@@ -58,6 +107,18 @@ const fakeUsage = {
     { name: "System prompt", tokens: 12000, kind: "used" },
     { name: "Tool definitions", tokens: 8000, kind: "used" },
     { name: "User messages", tokens: 162000, kind: "used" },
+  ],
+};
+
+const normalUsage = {
+  usedTokens: 50000,
+  maxTokens: 200000,
+  percentage: 25,
+  model: "claude",
+  categories: [
+    { name: "System prompt", tokens: 12000, kind: "used" },
+    { name: "Tool definitions", tokens: 8000, kind: "used" },
+    { name: "User messages", tokens: 30000, kind: "used" },
   ],
 };
 
@@ -90,15 +151,22 @@ test("contextEndpoint selects the read-only usage endpoint per scope", () => {
   assert.equal(contextEndpoint({ kind: "thread", id: null }, "p1"), null);
 });
 
-test("thread scope renders a ring-only button (svg ring, no text label)", () => {
+test("thread scope renders a pure-ring trigger (no bg/border/shadow), no text label", () => {
   const view = createMod({ React }).chips["ctx-usage"];
-  const root = render(view({ theme: "dark", scope: { kind: "thread", id: "t1" }, usage: fakeUsage }));
+  const root = render(view({ theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage }));
   assert.equal(root.type, "div");
   assert.match(root.props.className, /cu-meter-wrap/);
   const button = root.children.find((child) => child && child.type === "button");
   assert.ok(button, "root should contain a <button>");
-  assert.equal(button.props["aria-label"], "上下文用量 182k / 200k");
-  assert.equal(button.props.title, "182k / 200k");
+  // 触发器是纯圆环：无背景、无边框、无投影（非 hover/focus 态）。
+  assert.equal(button.props.style.background, "transparent");
+  assert.equal(button.props.style.border, "none");
+  assert.equal(button.props.style.boxShadow, undefined);
+  assert.equal(button.props.style.width, "22px");
+  assert.equal(button.props.style.height, "22px");
+  assert.equal(button.props.style.borderRadius, "50%");
+  assert.equal(button.props["aria-label"], "上下文用量 50k / 200k");
+  assert.equal(button.props.title, "50k / 200k");
   // 按钮无文字（只有圆环）。
   assert.equal(textOf(button), "");
   // 圆环存在：svg + 背景环（border-strong）+ 进度环（accent，strokeDasharray 计算）。
@@ -120,6 +188,104 @@ test("thread scope renders a ring-only button (svg ring, no text label)", () => 
   assert.equal(textOf(button2), "");
 });
 
+test("hover opens the panel; panel shows header, 3 segment rows, and Total row", () => {
+  const mount = createMount();
+  const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage };
+  let root = mount.render(props);
+  // 首次 render 后 refs 已创建；注入按钮 getBoundingClientRect 供 openPanel 锚定。
+  // 初始：面板未打开。
+  assert.equal(root.children.some((child) => child && child.props && child.props.className === "cu-meter-popover"), false);
+
+  // hover 进入 → 面板打开。
+  root.props.onMouseEnter();
+  root = mount.render(props);
+  const popover = root.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
+  assert.ok(popover, "hover should open the panel");
+  // 面板用 harness popover 样式。
+  assert.equal(popover.props.style.background, "var(--surface-popover)");
+  assert.equal(popover.props.style.borderRadius, "var(--radius-panel)");
+  assert.equal(popover.props.style.border, "1px solid var(--border)");
+  assert.equal(popover.props.style.boxShadow, "var(--shadow-popover)");
+  // header：标题 + 百分比。
+  const header = popover.children.find((child) => child.props && child.props.className === "cu-meter-panel-header");
+  assert.ok(header, "panel should contain a header");
+  assert.equal(textOf(header.children[0]), "上下文用量");
+  assert.equal(textOf(header.children[1]), "25%");
+  // 堆叠条：三段（System/Tools/Messages），宽度按各段占总窗口比例。
+  const stack = popover.children.find((child) => child.props && child.props.className === "cu-meter-stack");
+  assert.ok(stack, "panel should contain the stacked bar");
+  const segs = stack.children.filter((child) => child.props && /cu-meter-seg/.test(child.props.className));
+  assert.equal(segs.length, 3, "stacked bar should have 3 segments");
+  assert.equal(segs[0].props.style.width, "6%");  // 12000/200000
+  assert.equal(segs[1].props.style.width, "4%");  // 8000/200000
+  assert.equal(segs[2].props.style.width, "15%"); // 30000/200000
+  // 三段固定色递增透明度（--panel-accent，opacity 递增）。
+  const opacities = segs.map((s) => s.props.style.opacity);
+  assert.deepEqual(opacities, [0.32, 0.6, 0.9]);
+  // 分段明细：System/Tools/Messages + k 数值。
+  const rows = popover.children.filter((child) => child.props && child.props.className === "cu-meter-row");
+  assert.equal(rows.length, 3);
+  assert.match(textOf(rows[0]), /System/);
+  assert.match(textOf(rows[0]), /12k/);
+  assert.match(textOf(rows[1]), /Tools/);
+  assert.match(textOf(rows[1]), /8k/);
+  assert.match(textOf(rows[2]), /Messages/);
+  assert.match(textOf(rows[2]), /30k/);
+  // Total 行。
+  const total = popover.children.find((child) => child.props && child.props.className === "cu-meter-total");
+  assert.ok(total, "panel should contain a Total row");
+  assert.match(textOf(total), /Total/);
+  assert.match(textOf(total), /50k \/ 200k/);
+});
+
+test("keyboard focus opens the panel; hover ghost applies to the trigger", () => {
+  const mount = createMount();
+  const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage };
+  let root = mount.render(props);
+  const button0 = root.children.find((child) => child && child.type === "button");
+  assert.equal(button0.props.style.background, "transparent");
+
+  // focus → 面板打开 + ghost 底。
+  button0.props.onFocus();
+  root = mount.render(props);
+  const button1 = root.children.find((child) => child && child.type === "button");
+  assert.equal(button1.props.style.background, "var(--ghost-hover)");
+  assert.equal(button1.props.style.boxShadow, "0 0 0 1.5px var(--accent)");
+  const popover = root.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
+  assert.ok(popover, "focus should open the panel");
+
+  // hover 进入 → ghost 底（即使未 focus）。
+  const mount2 = createMount();
+  let root2 = mount2.render(props);
+  root2.props.onMouseEnter();
+  root2 = mount2.render(props);
+  const button2 = root2.children.find((child) => child && child.type === "button");
+  assert.equal(button2.props.style.background, "var(--ghost-hover)");
+});
+
+test("percent ≥ 85 turns ring, header percent, and Total red", () => {
+  const mount = createMount();
+  const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: fakeUsage }; // 91%
+  let root = mount.render(props);
+  root.props.onMouseEnter();
+  root = mount.render(props);
+
+  const popover = root.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
+  assert.ok(popover, "panel should open");
+  const header = popover.children.find((child) => child.props && child.props.className === "cu-meter-panel-header");
+  assert.equal(textOf(header.children[1]), "91%");
+  assert.equal(header.children[1].props.style.color, "var(--panel-bad)");
+  const total = popover.children.find((child) => child.props && child.props.className === "cu-meter-total");
+  const totalValue = total.children[1];
+  assert.equal(totalValue.props.style.color, "var(--panel-bad)");
+  assert.match(textOf(totalValue), /182k \/ 200k/);
+  // ring 进度环也变红。
+  const svg = findByType(root, "svg");
+  const circles = (svg.children || []).filter((child) => child && child.type === "circle");
+  const progress = circles.find((child) => child.props && child.props.strokeDasharray != null);
+  assert.equal(progress.props.stroke, "var(--panel-bad)");
+});
+
 test("ringGeometry computes stroke progress", () => {
   const full = ringGeometry(100);
   assert.equal(full.offset, 0);
@@ -136,6 +302,53 @@ test("ringGeometry computes stroke progress", () => {
   assert.equal(ringGeometry(Number.NaN).filled, 0);
   // viewBox 16、r=6 → circumference = 2πr。
   assert.ok(Math.abs(half.circumference - 2 * Math.PI * 6) < 1e-9);
+});
+
+test("isCritical threshold is 85 percent (inclusive)", () => {
+  assert.equal(CRITICAL_PERCENT, 85);
+  assert.equal(isCritical(0), false);
+  assert.equal(isCritical(84.9), false);
+  assert.equal(isCritical(85), true);
+  assert.equal(isCritical(91), true);
+  assert.equal(isCritical(100), true);
+  assert.equal(isCritical(Number.NaN), false);
+  assert.equal(isCritical(Number.POSITIVE_INFINITY), false);
+});
+
+test("usageView computes three segments, sum/total percent, k display, critical", () => {
+  const view = usageView(fakeUsage);
+  assert.deepEqual(view.groups, { System: 12000, Tools: 8000, Messages: 162000 });
+  assert.equal(view.used, 182000);           // 三段合计
+  assert.equal(view.maxTokens, 200000);
+  assert.equal(view.hasWindow, true);
+  assert.equal(view.percent, 91);
+  assert.equal(view.critical, true);
+  assert.equal(view.rows.length, 3);
+  assert.equal(view.rows[0].label, "System");
+  assert.equal(view.rows[0].value, 12000);
+  assert.equal(view.rows[1].value, 8000);
+  assert.equal(view.rows[2].value, 162000);
+
+  // 正常（<85%）：critical=false；无窗口 → percent 0。
+  const normal = usageView(normalUsage);
+  assert.equal(normal.critical, false);
+  assert.equal(normal.percent, 25);
+  const noWindow = usageView({ ...fakeUsage, maxTokens: null });
+  assert.equal(noWindow.hasWindow, false);
+  assert.equal(noWindow.percent, 0);
+  assert.equal(noWindow.critical, false);
+  // 空 categories → 三段全 0、无 used（回退 usedTokens）。
+  const empty = usageView({ usedTokens: 182000, maxTokens: 200000, categories: [] });
+  assert.deepEqual(empty.groups, { System: 0, Tools: 0, Messages: 0 });
+  assert.equal(empty.used, 182000);
+  assert.equal(empty.hasCategories, false);
+});
+
+test("SEGMENT_TINTS are fixed colors at increasing opacity", () => {
+  assert.equal(SEGMENT_TINTS.length, 3);
+  assert.deepEqual(SEGMENT_TINTS.map((s) => s.label), ["System", "Tools", "Messages"]);
+  const opacities = SEGMENT_TINTS.map((s) => s.opacity);
+  assert.ok(opacities[0] < opacities[1] && opacities[1] < opacities[2], "opacity should increase");
 });
 
 test("groupCategories maps categories to System/Tools/Messages", () => {
