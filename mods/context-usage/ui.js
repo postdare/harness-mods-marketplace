@@ -319,16 +319,54 @@ export default function createMod({ React }) {
       };
     }, [open]);
 
-    const openPanel = useCallback(() => {
+    // 计算面板锚点：bottom 对齐按钮 top、向上 8px 间隙；水平按按钮左缘，
+    // clamp 到视口 [8, innerWidth - width - 8]。width 取 min(280, innerWidth-16)。
+    // 单独抽出，供打开瞬间与打开期间的跟踪循环共用，保证同一套几何。
+    const computeAnchor = useCallback(() => {
       const rect = buttonRef.current && buttonRef.current.getBoundingClientRect();
-      if (rect) {
-        const width = Math.min(280, window.innerWidth - 16);
-        const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-        setAnchor({ left, top: rect.top, width });
-      }
+      if (!rect) return null;
+      const viewportWidth = window.innerWidth;
+      const width = Math.min(280, viewportWidth - 16);
+      const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
+      return { left, top: rect.top, width };
+    }, []);
+
+    // 打开期间持续跟踪触发器位置。仅打开瞬间取一次锚点，在编排器作用域下会
+    // 因按钮随后移动（数据加载 / 编排器内容 / composer 高度变化）而错位——按钮
+    // 的移动是**位置**变化、自身尺寸不变，ResizeObserver（观察尺寸）与
+    // scroll/resize 都未必触发，因此用 requestAnimationFrame 每帧重读按钮矩形，
+    // 位置一变即重算 anchor（保持视口 clamp），让 position:fixed 面板始终贴住
+    // 圆环；关闭 / 卸载时取消动画帧，避免泄漏。
+    useEffect(() => {
+      if (!open) return;
+      let raf = 0;
+      const recompute = () => {
+        const next = computeAnchor();
+        if (next) {
+          // 仅位置/宽度实际变化才更新，避免每帧触发重渲染。
+          setAnchor((prev) =>
+            prev && prev.left === next.left && prev.top === next.top && prev.width === next.width
+              ? prev
+              : next,
+          );
+        }
+      };
+      const loop = () => {
+        recompute();
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      return () => {
+        if (raf) cancelAnimationFrame(raf);
+      };
+    }, [open, computeAnchor]);
+
+    const openPanel = useCallback(() => {
+      const next = computeAnchor();
+      if (next) setAnchor(next);
       setOpen(true);
       void load(); // 悬停/聚焦/点击打开时取一次（重开再取）
-    }, [load]);
+    }, [computeAnchor, load]);
 
     const scheduleClose = useCallback(() => {
       if (hoverTimer.current) clearTimeout(hoverTimer.current);

@@ -12,9 +12,26 @@ import createMod, {
 } from "../ui.js";
 
 // 测试用全局：hover/focus 打开会读 window 尺寸并 fetch 端点；stub 掉避免副作用。
-globalThis.window = globalThis.window || { innerWidth: 800 };
+// window 需可 add/removeEventListener（打开期间的关闭监听 / 锚点跟踪循环）。
+globalThis.window = globalThis.window || {
+  innerWidth: 800,
+  addEventListener() {},
+  removeEventListener() {},
+};
 globalThis.document = globalThis.document || { addEventListener() {}, removeEventListener() {} };
 globalThis.fetch = globalThis.fetch || (() => Promise.resolve({ ok: true, json: async () => ({ contextUsage: null }) }));
+
+// RAF 控制：让打开期间的锚点跟踪循环（requestAnimationFrame）在测试里可手动
+// 推进——驱动按钮移动后重算锚点，并断言关闭时取消动画帧。
+const rafQueue = new Map();
+let rafSeq = 0;
+globalThis.requestAnimationFrame = (cb) => { const id = ++rafSeq; rafQueue.set(id, cb); return id; };
+globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+const rafTick = () => {
+  const cbs = [...rafQueue.values()];
+  rafQueue.clear();
+  for (const cb of cbs) cb();
+};
 
 // Fake React: createElement builds a plain element tree; hooks are no-ops so
 // the mount/panel fetch never runs here. Usage is injected via the optional
@@ -58,20 +75,37 @@ function render(node) {
   if (Array.isArray(node)) return node.map(render);
   if (typeof node === "object") {
     if (typeof node.type === "function") return render(node.type(node.props || {}));
-    return { type: node.type, props: node.props, children: node.children ? render(node.children) : [] };
+    const out = { type: node.type, props: node.props, children: node.children ? render(node.children) : [] };
+    // 模拟 React：把 ref 挂到渲染出的元素上，供 getBoundingClientRect 读取。
+    if (node.props && node.props.ref) node.props.ref.current = out;
+    return out;
   }
   return node;
 }
 
 /**
- * 有状态 mini renderer：支持 useState/useRef 在多次渲染间保留，便于驱动
- * hover / focus 事件并断言面板打开。refs[i].current 可预先注入用于
- * getBoundingClientRect。
+ * 有状态 mini renderer：支持 useState/useRef/useCallback/useEffect 在多次渲染间
+ * 保留，便于驱动 hover / focus 事件、运行打开期间的关闭/锚点跟踪 effect，并断言
+ * 面板位置与清理。
+ *   - refs[i].current 指向渲染出的元素（render 挂载 ref），按钮几何可由
+ *     buttonRect 注入（每次渲染重读，可随时改以模拟按钮移动）。
+ *   - flush() 运行标脏的 effect（含 cleanup）；unmount() 运行全部 cleanup。
  */
 function createMount() {
   const state = [];
   const refs = [];
+  const callbacks = [];
+  const effects = [];
   let idx = 0;
+  let cbIdx = 0;
+  let effectIdx = 0;
+
+  const depsEqual = (a, b) => {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
   const statefulReact = {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useState: (initial) => {
@@ -79,23 +113,67 @@ function createMount() {
       if (!(i in state)) state[i] = initial;
       return [state[i], (v) => { state[i] = typeof v === "function" ? v(state[i]) : v; }];
     },
-    useEffect: () => {},
-    useCallback: (fn) => fn,
+    useCallback: (fn, deps) => {
+      const i = cbIdx++;
+      if (!callbacks[i]) callbacks[i] = { fn, deps };
+      const slot = callbacks[i];
+      if (!depsEqual(slot.deps, deps)) { slot.fn = fn; slot.deps = deps; }
+      return slot.fn;
+    },
+    useEffect: (fn, deps) => {
+      const i = effectIdx++;
+      if (!effects[i]) effects[i] = { fn, deps, cleanup: null, prevDeps: null };
+      const slot = effects[i];
+      const changed = !slot.prevDeps || !depsEqual(slot.prevDeps, deps);
+      slot.fn = fn;
+      slot.deps = deps;
+      if (changed) slot.dirty = true;
+    },
     useRef: () => {
       const i = idx++;
       if (!refs[i]) refs[i] = { current: null };
       return refs[i];
     },
   };
+
   const view = createMod({ React: statefulReact }).chips["ctx-usage"];
-  return {
+  const mount = {
     state,
     refs,
+    // 按钮几何（可随时改以模拟按钮移动 / 视口边界）。
+    buttonRect: { left: 0, top: 0, width: 22, height: 22 },
     render(props) {
       idx = 0;
-      return render(view(props));
+      cbIdx = 0;
+      effectIdx = 0;
+      const tree = render(view(props));
+      const button = findByType(tree, "button");
+      if (button) button.getBoundingClientRect = () => ({ ...mount.buttonRect });
+      return tree;
+    },
+    // 运行标脏的 effect（先 cleanup 再执行），返回是否有 effect 运行。
+    flush() {
+      let ran = false;
+      for (let i = 0; i < effects.length; i++) {
+        const slot = effects[i];
+        if (!slot || !slot.dirty) continue;
+        slot.dirty = false;
+        ran = true;
+        if (slot.cleanup) { slot.cleanup(); slot.cleanup = null; }
+        slot.cleanup = typeof slot.fn === "function" ? slot.fn() : undefined;
+        slot.prevDeps = slot.deps;
+      }
+      return ran;
+    },
+    // 卸载：运行全部 cleanup（模拟组件卸载）。
+    unmount() {
+      for (const slot of effects) {
+        if (slot && slot.cleanup) { slot.cleanup(); slot.cleanup = null; }
+        if (slot) { slot.prevDeps = null; slot.dirty = false; }
+      }
     },
   };
+  return mount;
 }
 
 const fakeUsage = {
@@ -307,6 +385,83 @@ test("percent ≥ 85 turns ring, header percent, and Total red", () => {
   const circles = (svg.children || []).filter((child) => child && child.type === "circle");
   const progress = circles.find((child) => child.props && child.props.strokeDasharray != null);
   assert.equal(progress.props.stroke, "var(--panel-bad)");
+});
+
+test("panel re-anchors to the trigger when the button moves while open; clamped to viewport; cleans up on close", () => {
+  // 用可派发事件的 window：打开期间的关闭监听（scroll → close）可被驱动。
+  const winListeners = new Map();
+  const testWindow = {
+    innerWidth: 800,
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = winListeners.get(type) || [];
+      const i = arr.indexOf(fn);
+      if (i >= 0) arr.splice(i, 1);
+    },
+    dispatch(type, ...args) { for (const fn of winListeners.get(type) || []) fn(...args); },
+  };
+  const prevWindow = globalThis.window;
+  globalThis.window = testWindow;
+  try {
+    const mount = createMount();
+    const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage };
+    let root = mount.render(props);
+    mount.flush(); // 挂载 effect（取一次数据）；未打开，无 RAF。
+
+    // 按钮初始位置（打开时按钮已就位）。
+    mount.buttonRect = { left: 100, top: 200, width: 22, height: 22 };
+    root.props.onMouseEnter(); // 打开：用当前矩形计算锚点。
+    root = mount.render(props);
+    mount.flush(); // 打开期间关闭 + 锚点跟踪 effect → 调度 RAF。
+
+    const popoverOf = (r) => r.children.find((c) => c && c.props && c.props.className === "cu-meter-popover");
+    let popover = popoverOf(root);
+    assert.ok(popover, "hover should open the panel");
+    // 面板贴住按钮：left/top 取按钮矩形；bottom 对齐按钮 top（向上 8px 间隙）。
+    assert.equal(popover.props.style.left, 100);
+    assert.equal(popover.props.style.top, 200);
+    assert.equal(popover.props.style.transform, "translateY(calc(-100% - 8px))");
+    assert.ok(rafQueue.size >= 1, "opening should schedule the anchor-tracking RAF loop");
+
+    // 按钮未动时下一帧重算不改变锚点（稳定，不跳动）。
+    rafTick();
+    root = mount.render(props);
+    mount.flush();
+    popover = popoverOf(root);
+    assert.equal(popover.props.style.left, 100);
+    assert.equal(popover.props.style.top, 200);
+
+    // 按钮移动（模拟编排器布局变化），下一帧重算锚点 → 面板跟到新位置。
+    mount.buttonRect = { left: 320, top: 640, width: 22, height: 22 };
+    rafTick();
+    root = mount.render(props);
+    mount.flush();
+    popover = popoverOf(root);
+    assert.ok(popover, "panel should stay open after the button moves");
+    assert.equal(popover.props.style.left, 320);
+    assert.equal(popover.props.style.top, 640);
+
+    // 视口 clamp：按钮移到右缘，left 被夹到 innerWidth - width - 8。
+    mount.buttonRect = { left: 790, top: 500, width: 22, height: 22 };
+    rafTick();
+    root = mount.render(props);
+    mount.flush();
+    popover = popoverOf(root);
+    assert.equal(popover.props.style.left, 800 - 280 - 8); // 512
+
+    // 关闭（scroll）→ 取消 RAF 动画帧，观察者清理，无泄漏。
+    testWindow.dispatch("scroll");
+    root = mount.render(props);
+    mount.flush();
+    popover = popoverOf(root);
+    assert.ok(!popover, "scroll should close the panel");
+    assert.equal(rafQueue.size, 0, "anchor-tracking RAF loop should be cancelled on close");
+  } finally {
+    globalThis.window = prevWindow;
+  }
 });
 
 test("ringGeometry computes stroke progress", () => {
