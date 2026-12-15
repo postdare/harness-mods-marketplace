@@ -1,0 +1,10 @@
+{
+  "id": "postdare/context-usage",
+  "name": "上下文用量",
+  "version": "1.0.0",
+  "slots": [
+    "composer.above"
+  ],
+  "permissions": [],
+  "ui": "ui.js"
+}
