@@ -24,7 +24,7 @@ test("雾湖开启时用量面板贴住按钮，不撑开输入区滚动范围",
         import lake from "../../harness-mods-marketplace/mods/mist-lake/ui.js";
         const h = React.createElement;
         createRoot(document.querySelector("aside")).render(h(lake({React})["overlay.ambient"], {visible:true}));
-        createRoot(document.querySelector("#chip")).render(h(meter({React}).chips["ctx-usage"], {scope:{kind:"project"}}));
+        createRoot(document.querySelector("#chip")).render(h(meter({React,state:{use:()=>({data:null}),refresh(){}}}).chips["ctx-usage"], {scope:{kind:"project",id:"p"}}));
       ` : null,
     }],
     build: { write: false, lib: { entry, formats: ["iife"], name: "Fixture" } },

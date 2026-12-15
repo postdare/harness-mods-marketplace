@@ -4,14 +4,13 @@ import createMod, {
   formatTokens,
   groupCategories,
   ringGeometry,
-  contextEndpoint,
   usageView,
   isCritical,
   CRITICAL_PERCENT,
   SEGMENT_TINTS,
 } from "../ui.js";
 
-// 测试用全局：hover/focus 打开会读 window 尺寸并 fetch 端点；stub 掉避免副作用。
+// 测试用全局：hover/focus 打开会读 window 尺寸；stub 掉避免副作用。
 // window 需可 add/removeEventListener（打开期间的关闭监听 / 锚点跟踪循环）。
 globalThis.window = globalThis.window || {
   innerWidth: 800,
@@ -19,7 +18,6 @@ globalThis.window = globalThis.window || {
   removeEventListener() {},
 };
 globalThis.document = globalThis.document || { addEventListener() {}, removeEventListener() {} };
-globalThis.fetch = globalThis.fetch || (() => Promise.resolve({ ok: true, json: async () => ({ contextUsage: null }) }));
 
 // RAF 控制：打开后的锚点重算只通过 ResizeObserver 回调（节流到 rAF），不再有
 // 逐帧跟踪循环；测试里手动推进 rAF 队列以执行节流后的重算。
@@ -44,9 +42,15 @@ class FakeResizeObserver {
 FakeResizeObserver.instances = [];
 globalThis.ResizeObserver = FakeResizeObserver;
 
-// Fake React: createElement builds a plain element tree; hooks are no-ops so
-// the mount/panel fetch never runs here. Usage is injected via the optional
-// `usage` prop so the button/panel assertions are deterministic.
+function fixture(react) {
+  let data;
+  const view = createMod({ React: react, state: {
+    use(topic) { assert.equal(topic, "session.context"); return { data }; },
+    refresh(topic) { assert.equal(topic, "session.context"); },
+  } }).chips["ctx-usage"];
+  return ({ usage, ...props }) => { data = usage; return view(props); };
+}
+
 const React = {
   createElement: (type, props, ...children) => ({ type, props, children }),
   useState: (initial) => [initial, () => {}],
@@ -150,7 +154,7 @@ function createMount() {
     },
   };
 
-  const view = createMod({ React: statefulReact }).chips["ctx-usage"];
+  const view = fixture(statefulReact);
   const mount = {
     state,
     refs,
@@ -220,7 +224,7 @@ test("createMod returns a chips.ctx-usage renderer", () => {
 });
 
 test("non-renderable scopes render null; project/orchestrator scope renders a ring button", () => {
-  const view = createMod({ React }).chips["ctx-usage"];
+  const view = fixture(React);
   assert.equal(view({ theme: "dark", scope: null }), null);
   // 编排器作用域（宿主呈现为 {kind:"project"}）：现在渲染圆环按钮（编排器端点）。
   const proj = render(view({ theme: "dark", scope: { kind: "project", id: "p1" }, projectId: "p1", usage: fakeUsage }));
@@ -238,23 +242,21 @@ test("non-renderable scopes render null; project/orchestrator scope renders a ri
   assert.equal(button.props["aria-label"], "上下文用量 182k / 200k");
 });
 
-test("contextEndpoint selects the read-only usage endpoint per scope", () => {
-  assert.equal(contextEndpoint({ kind: "thread", id: "t1" }, "p1"), "/thread/t1/context");
-  assert.equal(contextEndpoint({ kind: "thread", id: "t 1" }, "p1"), "/thread/t%201/context");
-  // project（编排器作用域呈现形式）与 orchestrator 都用编排器端点。
-  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, "p1"), "/orchestrator/context?project=p1");
-  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, "a b"), "/orchestrator/context?project=a%20b");
-  assert.equal(contextEndpoint({ kind: "project", id: "p1" }, null), "/orchestrator/context");
-  assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, "p1"), "/orchestrator/context?project=p1");
-  assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, "a b"), "/orchestrator/context?project=a%20b");
-  assert.equal(contextEndpoint({ kind: "orchestrator", id: "global" }, null), "/orchestrator/context");
-  assert.equal(contextEndpoint(null, "p1"), null);
-  assert.equal(contextEndpoint({ kind: "thread", id: null }, "p1"), null);
-  assert.equal(contextEndpoint({ kind: "something-else", id: "x" }, "p1"), null);
+test("only valid session scopes reach the state subscription", () => {
+  const seen = [];
+  const view = createMod({ React, state: {
+    use(topic, scope) { seen.push([topic, scope]); return { data: null }; },
+  } }).chips["ctx-usage"];
+  for (const scope of [null, { kind: "thread", id: null }, { kind: "other", id: "x" }]) assert.equal(view({ scope }), null);
+  for (const scope of [{ kind: "project", id: "p" }, { kind: "thread", id: "t 1" }, { kind: "orchestrator", id: "global" }]) {
+    render(view({ scope }));
+    assert.deepEqual(seen.at(-1), ["session.context", scope]);
+  }
+  assert.equal(seen.length, 3);
 });
 
 test("thread scope renders a pure-ring trigger (no bg/border/shadow), no text label", () => {
-  const view = createMod({ React }).chips["ctx-usage"];
+  const view = fixture(React);
   const root = render(view({ theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage }));
   assert.equal(root.type, "div");
   assert.match(root.props.className, /cu-meter-wrap/);

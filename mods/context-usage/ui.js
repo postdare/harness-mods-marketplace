@@ -7,21 +7,7 @@
 //
 // 作为 composer.action 贡献点挂载：manifest 声明 kind:"status"（只读状态 chip），
 // host 把它渲染为 Mod 的 React 组件（chips["ctx-usage"]），可承载 hover/点击弹面板。
-// 数据契约（只读，不改宿主）：
-//   thread scope：       GET /thread/:id/context                          → { contextUsage }
-//   orchestrator scope： GET /orchestrator/context?project=<projectId>    → { contextUsage: ContextUsage | null }
-//   project scope：      宿主把「编排器作用域」（threadId 为 null、projectRef 非空）呈现为
-//                        {kind:"project", id:selectedProjectId}，无独立 orchestrator 标识；
-//                        project scope 也映射到编排器端点（与 orchestrator 同源）。
-//   无 scope / 其他 scope 渲染 null。
-//   orchestrator 无会话时返回 { contextUsage: null }：按钮只显圆环（0%），面板显「—」。
-//   ContextUsage 见 ../harness/shared/interaction.ts（usedTokens / maxTokens /
-//   categories）。分类 name 由 usageFromEntries 生成：System prompt、Tool
-//   definitions、Tool calls、Tool results、User messages、Assistant messages、
-//   Assistant thinking、Autocompact buffer。
-//
-// 刷新策略：不做轮询。挂载时取一次让按钮显示真实数字；每次打开面板（hover /
-// focus / 点击）再取一次。失败/无数据时按钮只显圆环（无进度），面板显示「—」。
+// 订阅当前输入框的只读用量，打开时向宿主请求分类明细。
 
 /** 超过该百分比（含）进入告警态：ring / 百分比 / Total 变红。 */
 export const CRITICAL_PERCENT = 85;
@@ -130,29 +116,7 @@ export function usageView(usage) {
   };
 }
 
-/**
- * 数据端点：按 scope 决定只读上下文用量接口。
- *   thread scope       → /thread/:id/context
- *   project / orchestrator scope → /orchestrator/context?project=<projectId>（无 projectId 时省略参数）
- *   无 scope / 其他 scope → null（渲染 null）
- *
- * 说明：宿主在编排器作用域（threadId=null、projectRef 非空）给 composer.action 注入点
- * 传 {kind:"project", id:selectedProjectId}，没有独立 orchestrator 标识；因此 project
- * scope 也映射到编排器端点（编排器有会话时显示真实用量，无会话时返回
- * {contextUsage:null} → 空环 0%、面板「—」）。
- */
-export function contextEndpoint(scope, projectId) {
-  if (!scope) return null;
-  if (scope.kind === "thread" && scope.id) return `/thread/${encodeURIComponent(scope.id)}/context`;
-  if (scope.kind === "project" || scope.kind === "orchestrator") {
-    return projectId
-      ? `/orchestrator/context?project=${encodeURIComponent(projectId)}`
-      : "/orchestrator/context";
-  }
-  return null;
-}
-
-export default function createMod({ React }) {
+export default function createMod({ React, state }) {
   const h = React.createElement;
   const { useState, useEffect, useCallback, useRef } = React;
 
@@ -270,42 +234,15 @@ export default function createMod({ React }) {
     if (node && !node.matches(":popover-open")) node.showPopover();
   }
 
-  function Meter(props) {
-    // chip 契约 props：{ projectId, scope, theme }。thread 走 /thread/:id/context；
-    // project / orchestrator scope 走 /orchestrator/context?project=<projectId>
-    // （宿主把编排器作用域呈现为 {kind:"project"}，故 project 也映射编排器端点）；
-    // 无 scope / 其他 scope 没有对应端点，渲染 null。
-    const endpoint = contextEndpoint(props.scope, props.projectId);
-    if (!endpoint) return null;
-
-    // 测试/预览可注入 usage；宿主只传 chip 契约 props，此时走挂载 fetch。
-    const injectedUsage = props.usage;
+  function Meter({ scope }) {
+    const { data: usage } = state.use("session.context", scope);
     const [open, setOpen] = useState(false);
     const [focused, setFocused] = useState(false);
-    const [fetchedUsage, setFetchedUsage] = useState(null);
     const [anchor, setAnchor] = useState(null);
     const buttonRef = useRef(null);
     const hoverTimer = useRef(null);
 
-    const usage = injectedUsage || fetchedUsage;
     const view = usageView(usage);
-
-    const load = useCallback(async () => {
-      try {
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const next = data && data.contextUsage ? data.contextUsage : null;
-        setFetchedUsage(next);
-      } catch (error) {
-        setFetchedUsage(null);
-      }
-    }, [endpoint]);
-
-    // 挂载时取一次（不做轮询）：让按钮立即显示真实数字。
-    useEffect(() => {
-      void load();
-    }, [load]);
 
     // 卸载时清 hover 关闭计时器。
     useEffect(() => () => {
@@ -390,8 +327,8 @@ export default function createMod({ React }) {
       const next = computeAnchor();
       if (next) setAnchor(next);
       setOpen(true);
-      void load(); // 悬停/聚焦/点击打开时取一次（重开再取）
-    }, [computeAnchor, load]);
+      if (!open) state.refresh("session.context", scope);
+    }, [computeAnchor, open, scope]);
 
     const scheduleClose = useCallback(() => {
       if (hoverTimer.current) clearTimeout(hoverTimer.current);
@@ -544,5 +481,9 @@ export default function createMod({ React }) {
     );
   }
 
-  return { chips: { "ctx-usage": Meter } };
+  function Chip({ scope }) {
+    if (!scope?.id || !["thread", "project", "orchestrator"].includes(scope.kind)) return null;
+    return h(Meter, { scope });
+  }
+  return { chips: { "ctx-usage": Chip } };
 }
