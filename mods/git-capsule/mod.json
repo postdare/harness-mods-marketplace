@@ -1,15 +1,8 @@
 {
   "id": "postdare/git-capsule",
   "name": "Git 胶囊",
-  "version": "1.3.4",
-  "slots": [
-    "composer.above"
-  ],
-  "bridge": "mod.mjs",
+  "version": "2.0.0",
+  "slots": ["composer.above"],
   "ui": "ui.js",
-  "permissions": [
-    "command.invoke",
-    "process",
-    "session.read"
-  ]
+  "permissions": ["workspace.git"]
 }

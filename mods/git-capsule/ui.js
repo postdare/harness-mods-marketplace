@@ -56,6 +56,8 @@ const CSS = `
 }
 `;
 
+const lineCount = new Intl.NumberFormat("zh-CN");
+
 function repositoryDetail(data) {
   if (!data) return "正在读取当前工作目录";
   const divergence = data.upstream ? `相对 ${data.upstream}：领先 ${data.ahead ?? 0}，落后 ${data.behind ?? 0}` : "未设置上游分支";
@@ -67,9 +69,8 @@ function repositoryDetail(data) {
   return `工作目录干净，与 ${data.upstream} 的本地记录一致`;
 }
 
-export default function createMod({ React, events, invokeCommand }) {
+export default function createMod({ React, state }) {
   const h = React.createElement;
-  const { useEffect, useRef, useState } = React;
 
   function Icon({ kind, size = 14, ...props }) {
     if (kind === "github" || kind === "gitee") return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: kind === "gitee" ? "#c71d23" : "currentColor", "aria-hidden": true, "data-git-provider": kind, ...props }, h("path", { d: kind === "gitee" ? GITEE_PATH : GITHUB_PATH }));
@@ -85,87 +86,37 @@ export default function createMod({ React, events, invokeCommand }) {
     );
   }
 
-  function Capsule({ projectId, scope, host }) {
-    const [state, setState] = useState({ data: null, error: null, busy: true });
-    const refreshRef = useRef(null);
-    useEffect(() => {
-      let active = true;
-      let pending = false;
-      let queued = false;
-      let timer;
-      const identity = scope.kind === "thread" ? { issueId: scope.id } : {};
-      const matches = (event) => event?.scope?.kind === scope.kind && event.scope.id === scope.id;
-      const refresh = async () => {
-        if (!active) return;
-        if (pending) { queued = true; return; }
-        pending = true;
-        setState((current) => ({ ...current, busy: true }));
-        try {
-          const result = await invokeCommand("refresh", "", identity);
-          if (!result.handled || result.error) throw new Error(result.error || "Git 扩展尚未启用。");
-          if (!result.output || (result.output.vcs !== "git" && result.output.vcs !== null)) throw new Error("Git 状态返回格式无效。");
-          if (active) setState({ data: result.output, error: null, busy: false });
-        } catch (error) {
-          if (active) setState({ data: null, error: error instanceof Error ? error.message : "Git 状态读取失败。", busy: false });
-        } finally {
-          pending = false;
-          if (active && queued) { queued = false; schedule(); }
-        }
-      };
-      const schedule = () => { clearTimeout(timer); timer = setTimeout(refresh, 250); };
-      refreshRef.current = refresh;
-      const off = [
-        events.subscribe("turn.settled", (event) => { if (matches(event)) schedule(); }),
-        events.subscribe("tool.finished", (event) => {
-          if (matches(event) && ["bash", "write", "edit", "apply_patch"].includes(event.toolName)) schedule();
-        }),
-        events.subscribe("host.connection", (event) => { if (event?.connected) schedule(); }),
-      ];
-      const onFocus = () => { if (!document.hidden) schedule(); };
-      window.addEventListener("focus", onFocus);
-      document.addEventListener("visibilitychange", onFocus);
-      void refresh();
-      return () => {
-        active = false;
-        clearTimeout(timer);
-        refreshRef.current = null;
-        off.forEach((unsubscribe) => unsubscribe());
-        window.removeEventListener("focus", onFocus);
-        document.removeEventListener("visibilitychange", onFocus);
-      };
-    }, [projectId, scope.kind, scope.id]);
-
-    if (!state.data && !state.error) return null;
-    if (state.data?.vcs === null) return null;
-    const data = state.data;
+  function Capsule({ scope, host }) {
+    const { data, error, busy } = state.use("workspace.git", scope, { trackBusy: true });
+    if (!error && !data?.vcs) return null;
     const branch = data ? data.branch || `HEAD ${data.head?.slice(0, 7) || "未提交"}` : "读取分支…";
     const detail = repositoryDetail(data);
     const remoteHost = data?.remote ? new URL(data.remote.webUrl).hostname : null;
     const providerIcon = remoteHost === "github.com" ? "github" : remoteHost === "gitee.com" ? "gitee" : remoteHost === "codeup.aliyun.com" ? "codeup" : "repository";
-    const repositoryPath = data?.remote?.label || data?.name || "Git";
+    const repositoryPath = data?.remote ? new URL(data.remote.webUrl).pathname.slice(1) : data?.worktree.split(/[\\/]/).pop() || "Git";
     const repository = providerIcon === "codeup" ? repositoryPath.slice(repositoryPath.lastIndexOf("/") + 1) : repositoryPath;
     const slash = repository.lastIndexOf("/");
     const repoIcon = h(Icon, { kind: providerIcon, size: providerIcon === "codeup" ? 20 : 16 });
     const repoName = h("span", { className: "git-capsule-repo" },
       slash >= 0 && h("span", { className: "git-capsule-owner" }, repository.slice(0, slash + 1)), repository.slice(slash + 1));
-    return h("div", { className: "git-capsule-strip", "data-git-capsule": true, "aria-busy": state.busy },
+    return h("div", { className: "git-capsule-strip", "data-git-capsule": true, "aria-busy": busy },
       h("style", null, CSS),
-      state.error ? h("div", { className: "git-capsule git-capsule-error" },
+      error ? h("div", { className: "git-capsule git-capsule-error" },
         h(Icon, { kind: "repository", size: 18 }),
-        h("span", { role: "status", title: state.error }, state.error),
-        h("button", { type: "button", "aria-label": "刷新 Git 状态", onClick: () => { void refreshRef.current?.(); } }, "重试")) :
+        h("span", { role: "status", title: error }, error),
+        h("button", { type: "button", "aria-label": "刷新 Git 状态", onClick: () => state.refresh("workspace.git", scope) }, "重试")) :
         h("div", { className: "git-capsule" },
           data?.remote ? h("a", { className: "git-capsule-repository", href: data.remote.webUrl, target: "_blank", rel: "noopener noreferrer", title: `打开远端仓库 ${repository}`, "aria-label": `打开远端仓库 ${repository}` }, repoIcon, repoName)
             : h("span", { className: "git-capsule-repository", style: { display: "inline-flex", alignItems: "center", gap: 8 }, title: data?.worktree }, repoIcon, repoName),
           h("span", { className: "git-capsule-divider", "aria-hidden": true }),
           h(data?.remote && data.branch ? "a" : "span", { className: "git-capsule-branch-item",
-            ...(data?.remote && data.branch ? { href: data.remote.branchUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": `打开远端分支 ${branch}` } : {}),
+            ...(data?.remote && data.branch ? { href: data.head && data.remote.branchUrl || data.remote.webUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": `打开远端分支 ${branch}` } : {}),
             title: data ? `${branch} · ${detail} · ${data.worktree}` : branch },
             h(Icon, { kind: "branch", size: 14 }), h("span", { className: "git-capsule-branch" }, branch)),
           data && h("button", { type: "button", className: "git-capsule-diff", onClick: () => host.openResource?.("changes", { mode: "uncommitted" }), disabled: !host.openResource,
             "aria-label": `查看未提交变更：新增 ${data.additions} 行，删除 ${data.deletions} 行，${data.dirtyFiles} 个文件`,
             title: `${detail}；行数不含二进制、超大文件和符号链接` },
-            h("span", { className: "git-capsule-plus" }, `+${data.additions}`), h("span", { className: "git-capsule-minus" }, `−${data.deletions}`)),
+            h("span", { className: "git-capsule-plus" }, `+${lineCount.format(data.additions)}`), h("span", { className: "git-capsule-minus" }, `−${lineCount.format(data.deletions)}`)),
         ),
     );
   }

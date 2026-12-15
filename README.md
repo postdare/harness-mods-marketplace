@@ -41,7 +41,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator（project 作用域也映射编排器端点）作用域 |
 | [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
-| [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | Bridge + UI | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
+| [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | UI | 低（`workspace.git`） | 输入框上方的仓库、分支与增删行数胶囊 |
 | [`mods/advisor`](mods/advisor) | `postdare/advisor` | Bridge + UI | **高**（`session.write`、`model.complete`、`workspace.read`） | 本地重复调用提醒，可开启第二模型复核 |
 | [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | Bridge + UI | **高**（`process`、`network`） | 作品卡片、右侧实时预览与批注回传 |
 | [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 预览 npm 脚本，执行一次或启动常驻服务 |
