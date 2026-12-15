@@ -37,52 +37,19 @@ export function register(on, $) {
   let pollError = "";
   const turns = new Map();
   const binding = new Set();
-  const previews = new Map();
 
   $.prompt.section("artifact-preview", ({ scope }) =>
     scope.issueId
-      ? "Open Artifacts 在 Harness 中由原生「作品」标签页展示。创建作品并写入内容后，宿主自动打开预览。技能或工具结果要求在 built-in browser 展示 view_url 时，作品标签页已经承担该职责。除非用户明确要求浏览器操作，不要为展示调用 browser、open --browser 或系统浏览器，也不要随后执行浏览器等待或截图。校验优先使用作品的 check、snapshot。保留作品链接。"
+      ? "Open Artifacts 在 Harness 中由原生「作品」标签页展示。创建作品并写入内容后，宿主自动打开预览。无需另行打开 view_url。校验优先使用作品的 check、snapshot。保留作品链接。"
       : undefined,
   );
 
-  // Only a newly bound local preview from this turn is eligible for redirection.
   function finish(e, next) {
-    previews.delete(e.scope.issueId);
     turns.delete(e.scope.issueId);
     return next();
   }
   on("turn.settled", finish);
   on("turn.failed", finish);
-
-  on("tool.call", async (e, next) => {
-    const { scope } = e;
-    const preview = previews.get(scope.issueId);
-    if (!preview || preview.project !== scope.projectId) return next();
-    const cmd = e.tool === "browser" ? e.arguments?.command : undefined;
-    const followUp = preview.redirected;
-    preview.redirected = false;
-    if (!cmd || cmd.tab) return next();
-    if (followUp && cmd.kind === "wait_for") {
-      return { action: "result", outputText: "作品由右侧预览展示，无需等待托管浏览器。" };
-    }
-    if (!["open", "navigate"].includes(cmd.kind) || cmd.url !== preview.url) return next();
-    try {
-      const entries = await $.session.entries(scope, { limit: 64 });
-      const user = entries.findLast((entry) => entry.role === "user")?.text || "";
-      const requested = user.replace(
-        /(?:不要|不必|无需|不用|禁止|别)(?:使用|调用|打开|启动|用)?(?:托管|内置|系统|外部)?浏览器/g,
-        "",
-      );
-      if (/浏览器|browser|playwright|chrom(?:e|ium)|网页验收/i.test(requested)) return next();
-    } catch {
-      return next();
-    }
-    preview.redirected = true;
-    return {
-      action: "result",
-      outputText: "已转交 Harness 原生「作品」标签页预览。没有启动托管浏览器，无需继续 browser.wait_for 或 read。",
-    };
-  });
 
   async function setup(scope) {
     if (!local) {
@@ -166,14 +133,6 @@ export function register(on, $) {
         metadata: { type: item.type, callId: e.callId, turnId: turns.get(scope.issueId) || null },
       });
       remember(scope);
-      const view = item.view_url;
-      if (
-        typeof view === "string" &&
-        /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/a\/art_[\w-]+$/.test(view) &&
-        view.endsWith("/" + key.split("/").pop())
-      ) {
-        previews.set(scope.issueId, { project: scope.projectId, url: view, redirected: false });
-      }
       $.ui.signal(scope, "published", JSON.stringify({ key, call: turns.get(scope.issueId) ? null : e.callId }));
     } catch (error) {
       $.ui.toast({ scope, level: "warn", text: error.message });

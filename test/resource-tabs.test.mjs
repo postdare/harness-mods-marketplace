@@ -189,12 +189,15 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     await p.getByTitle("打开资源工作区").click();
   }
   async function tab(i) {
-    if (await p.locator('section[class^="pd-"],section.pc-wrap').count())
-      await p.getByText("新标签页", { exact: true }).first().click();
-    await p
-      .getByText(["环境体检", "日志查看", "快捷操作", "开发服务", "提示词实验室"][i], { exact: true })
-      .last()
-      .click();
+    const name = ["环境体检", "日志查看", "快捷操作", "开发服务", "提示词实验室"][i];
+    const existing = p.getByRole("tab", { name, exact: true });
+    if (await existing.count()) {
+      await existing.click();
+    } else {
+      const entry = p.getByRole("button", { name, exact: true });
+      if (!(await entry.isVisible())) await p.getByRole("button", { name: "新建标签页", exact: true }).click();
+      await entry.click();
+    }
     return i === 4 ? p.locator(".lab-root") : p.locator("section.pd-" + ids[i]);
   }
   async function capture(pane, id) {
@@ -213,7 +216,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await button("线程").click();
   assert.equal(await pc.getByText("编排器基础规则", { exact: true }).isVisible(), false);
   const search = pc.getByRole("searchbox");
-  await search.fill("浏览器");
+  await search.fill("联网工具");
   await button("替换").click();
   const editor = pc.getByRole("textbox");
   await editor.fill("仅在线程中生效");
@@ -237,7 +240,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await button("确认全部关闭").waitFor();
   await button("取消").click();
   await button("替换").click();
-  await editor.fill("仅在需要验证页面交互时使用浏览器。");
+  await editor.fill("联网检索时附上来源链接。");
   await capture(pc, "prompt-editor");
   await editor.fill("保留编辑中的草稿");
   const ref = (await json("/mods")).mods.find((m) => m.manifest.id === "postdare/prompt-control").ref;
@@ -249,8 +252,8 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     encodeURIComponent(ref) +
     "&key=config";
   const prior = await (await fetch(storage)).json();
-  assert.equal(prior.value.thread.slots["host.harness-browser"].text, "仅在线程中生效");
-  assert.equal(prior.value.orchestrator.slots["host.harness-browser"], undefined);
+  assert.equal(prior.value.thread.slots["host.harness-web-tools"].text, "仅在线程中生效");
+  assert.equal(prior.value.orchestrator.slots["host.harness-web-tools"], undefined);
   const other = { ...prior.value, thread: { ...prior.value.thread, append: "其他页面的更新" } };
   assert.ok(
     (
@@ -317,7 +320,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   assert.equal(await pc.getByText("0 / 2", { exact: true }).count(), 1);
   assert.equal(await pc.getByText("2 / 2", { exact: true }).count(), 1);
   assert.deepEqual((await (await fetch(storage)).json()).value.thread.slots, {
-    "host.harness-browser": { mode: "replace", text: "保留编辑中的草稿" },
+    "host.harness-web-tools": { mode: "replace", text: "保留编辑中的草稿" },
   });
   await pc.getByText("对照结果", { exact: true }).scrollIntoViewIfNeeded();
   await capture(pc, "lab-results");

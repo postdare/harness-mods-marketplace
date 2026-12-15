@@ -229,11 +229,6 @@ test("作品 · 生成、交互、批注、切换与重新打开", { timeout: 60
   async function generate(item, text) {
     writeFileSync(join(repo, "result.json"), JSON.stringify(item));
     calls.push({ name: "bash", arguments: JSON.stringify({ command: "cat result.json" }) });
-    if (item === first)
-      calls.push({
-        name: "browser",
-        arguments: JSON.stringify({ command: { kind: "open", url: item.view_url } }),
-      });
     await json("/thread/" + issueId + "/say", { text });
   }
   async function show(item) {
@@ -263,7 +258,7 @@ test("作品 · 生成、交互、批注、切换与重新打开", { timeout: 60
     await p.getByText("本周计划已整理好，可以在右侧勾选任务。", { exact: true }).last().waitFor();
     await capture("artifacts");
     assert.ok(requests.some((body) => body.includes("原生「作品」标签页展示")));
-    assert.ok(requests.some((body) => body.includes("已转交 Harness 原生")));
+    assert.equal(await p.getByText(/次调用失败/).count(), 0);
     assert.equal(await p.getByText("接管", { exact: true }).count(), 0);
     const path = join(first.root, "index.html");
     writeFileSync(path, fs.readFileSync(path, "utf8").replace("确定本周范围", "确认迭代范围"));
@@ -282,7 +277,7 @@ test("作品 · 生成、交互、批注、切换与重新打开", { timeout: 60
     await capture("artifacts-menu");
     await work.getByTitle("迭代计划", { exact: true }).click();
     await show(first);
-    await p.getByTitle("关闭 作品", { exact: true }).click();
+    await p.getByRole("button", { name: "关闭 作品", exact: true }).click();
     await work.waitFor({ state: "hidden" });
     await p.locator(".oa-card").filter({ hasText: "发布清单" }).first().click();
     await show(second);

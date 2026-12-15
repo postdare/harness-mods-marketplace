@@ -11,10 +11,8 @@ function fixture() {
     data = new Map(),
     bindings = [],
     received = [];
-  let user = "请创建作品";
   const host = {
     prompt: { section: (_, fn) => (hooks.section = fn) },
-    session: { entries: async () => [{ role: "user", text: user }] },
     storage: { get: (_, k) => ({ value: data.get(k) }), set: (_, k, v) => data.set(k, structuredClone(v)) },
     clock: {
       every: (_, fn) => {
@@ -64,7 +62,7 @@ function fixture() {
   register((name, fn) => (hooks[name] = fn), host);
   const emit = (result, s = scope) =>
     hooks["tool.result"]({ scope: s, callId: "publish-1" }, () => ({ outputText: JSON.stringify(result) }));
-  return { hooks, data, bindings, received, emit, ask: (text) => (user = text) };
+  return { hooks, data, bindings, received, emit };
 }
 
 test("作品仅绑定一次，忽略列表输出，不展示已关闭线程和其他项目", async () => {
@@ -160,29 +158,18 @@ test("缺少回合 ID 仍可交付，并且仅按项目、线程和工具调用�
   assert.equal(hooks.published, undefined);
 });
 
-test("仅重定向本线程真实作品的展示请求，保留明确的浏览器操作", async () => {
-  const { hooks, emit, ask } = fixture();
-  const call = (url, kind = "open", ctx = scope) =>
-    hooks["tool.call"](
-      { scope: ctx, tool: "browser", arguments: { command: { kind, url } }, callId: "open-1" },
-      () => ({ action: "allow" }),
-    );
-  assert.match(hooks.section({ scope }), /原生「作品」/);
-  assert.equal((await call(item.view_url)).action, "allow");
-  await emit(item);
-  assert.equal((await call("https://example.com")).action, "allow");
-  assert.equal((await call(item.view_url.replace("8333", "8888"))).action, "allow");
-  assert.equal((await call(item.view_url, "open", { ...scope, issueId: "t2" })).action, "allow");
-  assert.equal((await call(item.view_url)).action, "result");
-  assert.equal((await call(null, "wait_for")).action, "result");
-  assert.equal((await call(null, "wait_for")).action, "allow");
-  ask("请直接展示作品，不要用浏览器");
-  assert.equal((await call(item.view_url)).action, "result");
-  ask("请用浏览器验收这个文档");
-  assert.equal((await call(item.view_url)).action, "allow");
-  ask("请生成作品");
-  await hooks["turn.settled"]({ scope }, () => {});
-  assert.equal((await call(item.view_url)).action, "allow");
-  assert.equal((await call("https://example.com")).action, "allow");
-  assert.equal((await call(null, "read")).action, "allow");
+test("线程发布作品直接通知作品标签页，回合结束后不沿用旧回合 ID", async () => {
+  for (const end of ["turn.settled", "turn.failed"]) {
+    const { hooks, emit, bindings } = fixture();
+    assert.match(hooks.section({ scope }), /原生「作品」/);
+    assert.equal(hooks.section({ scope: { projectId: scope.projectId } }), undefined);
+    const signals = [];
+    hooks.published = ({ issueId, value }) => signals.push({ issueId, ...JSON.parse(value) });
+    await hooks["turn.start"]({ scope, turnId: "old" }, () => {});
+    await hooks[end]({ scope }, () => {});
+    await emit(item);
+    await emit(item);
+    assert.equal(bindings[0].metadata.turnId, null);
+    assert.deepEqual(signals, [{ issueId: scope.issueId, key, call: "publish-1" }]);
+  }
 });

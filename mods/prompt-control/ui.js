@@ -1,5 +1,5 @@
 // 提示词开关台 — 浏览器侧：资源区常驻标签页。
-// 线程/编排器两个 scope 各自独立；每个 scope 下逐项控制 16 个宿主段落。
+// 线程/编排器两个 scope 各自独立；每个 scope 下逐项控制 15 个宿主段落。
 // 每段三态：原文（保留宿主） / 关闭（置空该段） / 替换（自定义正文）。
 // 另有「全部关闭」总开关（连 system 与工具定义一起移除）。
 // 与 mod.mjs 共用 config key，样式照搬设置页卡片语言。
@@ -9,7 +9,7 @@ const SIDES = [
   { key: "thread", label: "线程" },
   { key: "orchestrator", label: "编排器" },
 ];
-// 16 个固定宿主段落：key 与 mod.mjs / catalog 一致。icon 是内联 SVG path 的语义分组。
+// 15 个固定宿主段落：key 与 mod.mjs / catalog 一致。icon 是内联 SVG path 的语义分组。
 const SLOTS = [
   {
     key: "core.thread",
@@ -38,7 +38,6 @@ const SLOTS = [
   { key: "host.harness-tools", name: "工具契约", desc: "辅助工具的使用说明与调用约定。", icon: "tool" },
   { key: "host.harness-skills", name: "技能清单", desc: "可用技能列表与使用提示。", icon: "spark" },
   { key: "host.harness-web-tools", name: "联网工具", desc: "搜索、抓取与引用规则。", icon: "globe" },
-  { key: "host.harness-browser", name: "浏览器", desc: "侧栏浏览器的导航与操作规则。", icon: "globe" },
   { key: "host.harness-connectors", name: "连接器", desc: "已启用连接器清单与按需加载规则。", icon: "plug" },
   {
     key: "host.harness-memory-bootstrap",
@@ -225,7 +224,6 @@ const groups = [
       "host.harness-tools",
       "host.harness-skills",
       "host.harness-web-tools",
-      "host.harness-browser",
       "host.harness-connectors",
       "host.harness-images",
       "host.codemode",
@@ -800,13 +798,16 @@ export default function createMod({ React, storage, invokeCommand }) {
         setProfileAction(null);
       }
     }
+    // Only show registered host slots in saved plans. Leave stored data intact.
+    const planSlots = (part) =>
+      Object.entries(part.slots).filter(([id]) => !id.startsWith("host.") || SLOTS.some((item) => item.key === id));
     const describe = (cfg) =>
       SIDES.map(({ key, label }) => {
         const part = cfg[key];
         return (
           label +
           " " +
-          (part.allOff ? "全部关闭" : Object.keys(part.slots).length + " 项修改" + (part.append ? " + 追加" : ""))
+          (part.allOff ? "全部关闭" : planSlots(part).length + " 项修改" + (part.append ? " + 追加" : ""))
         );
       }).join("　");
     const planList =
@@ -867,7 +868,7 @@ export default function createMod({ React, storage, invokeCommand }) {
                   "div",
                   { key },
                   title(label),
-                  ...Object.entries(p.config[key].slots).map(([id, v]) =>
+                  ...planSlots(p.config[key]).map(([id, v]) =>
                     h(
                       "div",
                       { key: id },

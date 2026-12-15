@@ -13,7 +13,6 @@ const HOST_SLOTS = [
   "host.harness-tools",
   "host.harness-skills",
   "host.harness-web-tools",
-  "host.harness-browser",
   "host.harness-connectors",
   "host.harness-memory-bootstrap",
   "host.harness-memory-tools",

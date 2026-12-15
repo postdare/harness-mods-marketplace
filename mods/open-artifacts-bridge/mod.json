@@ -15,8 +15,6 @@
     "host.read",
     "ui.toast",
     "prompt.section",
-    "tool.call",
-    "session.read",
     "ui.signal",
     "turn.settled",
     "turn.failed"
