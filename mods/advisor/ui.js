@@ -4,7 +4,9 @@
 // - `messageFooterViews.advisor`: the advisory card under the turn it belongs to.
 // - `chips.advisor`: the toolbar eye that shows whether the advisor is on for this project.
 //
-// Both read Bridge state through `host.invokeCommand`; nothing here mutates host state directly.
+// The footer card reads per-turn advice through `host.invokeCommand`; the chip
+// subscribes to the Bridge state pushed by the host. Nothing here mutates host
+// state directly.
 
 export default function createMod(host) {
   const React = host.React;
@@ -37,27 +39,20 @@ export default function createMod(host) {
     const [busy, setBusy] = React.useState(false);
     const [hover, setHover] = React.useState(false);
 
-    const refresh = React.useCallback(() => {
-      host.invokeCommand("state").then((outcome) => {
-        const output = outcome && outcome.output;
-        if (output && typeof output.enabled === "boolean") setEnabled(output.enabled);
-      }).catch(() => {});
-    }, []);
-
     React.useEffect(() => {
-      let alive = true;
-      const load = () => { if (alive) refresh(); };
-      load();
-      // 斜杠命令或另一个输入框里的眼睛也能改开关：回合结算时重读，并定时兜底同步。
-      const off = host.events.subscribe("turn.settled", load);
-      const timer = setInterval(load, 3000);
-      return () => { alive = false; off(); clearInterval(timer); };
-    }, [refresh]);
+      // 开关状态由宿主推送：Bridge 写 storage 后，宿主把该 key 的最新值发给订阅者。
+      // 推送按 ref×project 隔离，断线重连后宿主会重读；不需要轮询或事件兜底。
+      const off = host.storage.subscribe("advisor_state", (entry) => {
+        setEnabled(entry?.value?.enabled === true);
+      }, { emitInitial: true });
+      return off;
+    }, []);
 
     const toggle = () => {
       if (busy) return;
       setBusy(true);
-      host.invokeCommand("toggle").then(refresh).catch(() => {}).finally(() => setBusy(false));
+      // 写 storage 后宿主推送会更新开关，不再手动刷新。
+      host.invokeCommand("toggle").catch(() => {}).finally(() => setBusy(false));
     };
 
     const on = enabled === true;
