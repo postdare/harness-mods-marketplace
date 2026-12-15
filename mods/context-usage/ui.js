@@ -332,15 +332,17 @@ export default function createMod({ React }) {
       };
     }, [open]);
 
-    // 计算面板锚点：bottom 对齐按钮 top、向上 8px 间隙；水平按按钮左缘，
-    // clamp 到视口 [8, innerWidth - width - 8]。width 取 min(280, innerWidth-16)。
-    // 单独抽出，供打开瞬间与布局变化的轻量重算共用，保证同一套几何。
+    // 分栏时按按钮所属表单限制面板范围，避免编排器浮层跨入相邻线程。
     const computeAnchor = useCallback(() => {
-      const rect = buttonRef.current && buttonRef.current.getBoundingClientRect();
-      if (!rect) return null;
-      const viewportWidth = window.innerWidth;
-      const width = Math.min(280, viewportWidth - 16);
-      const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
+      const button = buttonRef.current;
+      if (!button) return null;
+      const rect = button.getBoundingClientRect();
+      const form = button.form?.getBoundingClientRect();
+      const start = Math.max(8, form?.left ?? 0);
+      const end = Math.min(window.innerWidth - 8, form?.right ?? window.innerWidth);
+      const width = Math.min(280, end - start);
+      const preferred = form && rect.left + width > end ? rect.right - width : rect.left;
+      const left = Math.max(start, Math.min(preferred, end - width));
       return { left, top: rect.top, width };
     }, []);
 

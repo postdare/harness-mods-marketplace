@@ -35,11 +35,12 @@ test("雾湖开启时用量面板贴住按钮，不撑开输入区滚动范围",
   await page.setContent(`
     <body class="app-shell" style="margin:0;overflow:hidden">
       <aside data-mod-slot="overlay.ambient"></aside>
-      <main id="workspace" style="position:absolute;left:240px;top:580px;width:720px;overflow-y:auto">
+      <main id="workspace" style="position:absolute;left:240px;top:580px;width:1000px;display:grid;grid-template-columns:1fr 1fr;overflow-y:auto">
         <form class="cds-composer" style="position:relative;padding-top:40px;height:90px">
           <span id="chip" style="display:flex;overflow:hidden;width:22px"></span>
           <span id="probe" style="position:fixed;left:20px;top:30px;width:1px;height:1px"></span>
         </form>
+        <section aria-label="线程"></section>
       </main>
     </body>`);
   await page.evaluate(() => { window.fetch = async () => ({ok:false}); });
@@ -51,13 +52,19 @@ test("雾湖开启时用量面板贴住按钮，不撑开输入区滚动范围",
   assert.equal(await page.locator("form").evaluate(el => getComputedStyle(el, "::before").backdropFilter), "blur(14px)");
 
   // 同时覆盖当前雾湖和直接模糊输入框的旧版主题。
-  for (const legacy of [false, true]) {
+  for (const [legacy, split] of [[false, false], [false, true], [true, true]]) {
+    await page.locator("#chip").evaluate((el, split) => {
+      el.style.marginLeft = split ? "auto" : "0";
+      el.style.marginRight = split ? "40px" : "0";
+    }, split);
     if (legacy) await page.addStyleTag({ content: ".cds-composer { backdrop-filter: blur(14px) }" });
     await button.hover();
     await panel.waitFor();
     const anchor = await button.boundingBox();
     const box = await panel.boundingBox();
-    assert.equal(box.x, anchor.x);
+    const expectedLeft = split ? anchor.x + anchor.width - box.width : anchor.x;
+    assert.equal(box.x, expectedLeft);
+    assert.ok(box.x + box.width <= (await page.locator("section").boundingBox()).x);
     assert.equal(box.y + box.height, anchor.y - 8);
     assert.equal(await page.locator("main").evaluate(el => el.scrollHeight - el.clientHeight), 0);
     const positions = await panel.evaluate(async el => {
@@ -69,7 +76,7 @@ test("雾湖开启时用量面板贴住按钮，不撑开输入区滚动范围",
       }
       return [...samples];
     });
-    assert.deepEqual(positions, [JSON.stringify([anchor.x, anchor.y - 8])]);
+    assert.deepEqual(positions, [JSON.stringify([expectedLeft, anchor.y - 8])]);
     await panel.hover();
     await page.mouse.move(10, 10);
     await panel.waitFor({ state: "detached" });
