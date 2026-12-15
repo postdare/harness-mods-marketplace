@@ -39,6 +39,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
 | [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | UI | 低 | 聊天背景：纯 CSS 网格线加淡光晕，跟随主题 |
+| [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
 | [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | Bridge | 低 | 连续重复工具调用时追加提醒 |
 | [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | Bridge | 低 | 回合统计，以状态条投影到输入框上方 |
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
