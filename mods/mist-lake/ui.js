@@ -27,6 +27,17 @@ const css = `
     }
   }
   .app-shell #workspace .cds-composer:not(.cds-composer-drag) {
+    isolation:isolate;
+    background-color:transparent;
+  }
+  /* 只模糊装饰层，避免改变输入框内 fixed 浮层的定位参照系。 */
+  .app-shell #workspace .cds-composer:not(.cds-composer-drag)::before {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    border-radius:inherit;
     background-color:color-mix(in srgb,var(--surface-2) 78%,transparent);
     backdrop-filter:blur(14px);
   }

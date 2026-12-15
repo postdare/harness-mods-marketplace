@@ -189,7 +189,8 @@ export default function createMod({ React }) {
   // shadow-popover / caption 字号 / tabular-nums。
   const panelBaseStyle = {
     position: "fixed",
-    zIndex: 60,
+    inset: "auto",
+    margin: 0,
     boxSizing: "border-box",
     padding: "12px 14px",
     borderRadius: "var(--radius-panel)",
@@ -261,6 +262,12 @@ export default function createMod({ React }) {
         transform: "rotate(-90 8 8)",
       }),
     );
+  }
+
+  // 雾湖的 backdrop-filter 会让输入框成为 fixed 定位容器。
+  // 原生顶层保留 React 事件关系，同时避开祖先定位和滚动裁剪。
+  function showPanel(node) {
+    if (node && !node.matches(":popover-open")) node.showPopover();
   }
 
   function Meter(props) {
@@ -337,18 +344,7 @@ export default function createMod({ React }) {
       return { left, top: rect.top, width };
     }, []);
 
-    // 面板锚定：**打开时定位一次**（openPanel 已按按钮矩形 setAnchor），此后
-    // **不做 requestAnimationFrame 逐帧跟踪**——雾湖的 canvas 动画 /
-    // backdrop-filter 重绘会让按钮矩形出现亚像素抖动，逐帧 setAnchor 会让
-    // React 每帧重渲染、composer（含昂贵 backdrop-filter）反复重绘 → 视觉抖动
-    // + 主线程被占用 + 点击被吞（"点击无法响应"）。
-    //
-    // 改为轻量重算：ResizeObserver 观察按钮及少量祖先容器（composer 布局），
-    // 只在尺寸**实际变化**时触发（不随 paint 逐帧）；回调节流到一次 rAF，且
-    // 重算结果与当前锚点差 < ANCHOR_THRESHOLD（2px）时不更新——亚像素抖动
-    // 不触发重渲染。编排器作用域数据加载导致 composer 高度变化时，观察的祖先
-    // 容器尺寸变化 → 触发重算，面板仍贴住触发器；关闭 / 卸载时断开观察者、
-    // 取消节流 rAF，无泄漏。
+    // 仅在容器尺寸变化时重算视口坐标，合并同帧通知并忽略亚像素变化。
     useEffect(() => {
       if (!open) return;
       let raf = 0;
@@ -490,6 +486,8 @@ export default function createMod({ React }) {
       ),
       open && h("div", {
         className: "cu-meter-popover",
+        popover: "manual",
+        ref: showPanel,
         role: "dialog",
         "aria-label": "上下文用量",
         style: popoverStyle,
