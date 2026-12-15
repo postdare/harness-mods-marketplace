@@ -1,0 +1,22 @@
+{
+  "id": "postdare/swarm-board",
+  "name": "Workflow 运行看板",
+  "description": "顶栏的 workflow 看板按钮：侧录 workflow 工具的返回成只读镜像，有 workflow 时出现按钮，点开是带状态着色与流动动效的 SVG 依赖图。",
+  "version": "0.4.0",
+  "bridge": "mod.mjs",
+  "ui": "ui.js",
+  "permissions": [
+    "tool.result",
+    "host.read",
+    "storage"
+  ],
+  "contributes": {
+    "toolbar.action": [
+      {
+        "id": "board",
+        "label": "Workflow 看板",
+        "view": "boardTrigger"
+      }
+    ]
+  }
+}
