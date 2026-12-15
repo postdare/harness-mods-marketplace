@@ -20,7 +20,7 @@ harness mods install postdare/harness-mods-marketplace#mods/mist-lake
 - `ui.js` 用 canvas 绘制全景：天空渐变、远山树影（带随机树木）、湖面反光与涟漪、太阳/月亮光晕、雾气漂移动画。
 - 主题跟随：优先读取 `documentElement.dataset.mode`，缺省回退到传入的 `theme` 参数；`MutationObserver` 监听 `data-mode`、`ResizeObserver` 监听尺寸变化时重绘。
 - CSS 通过 `.app-shell > [data-mod-slot="overlay.ambient"] .mist-lake` 定位根元素，并把宿主容器置于层叠上下文负层、让内容面板半透明透出背景。在 host 结构下（`AmbientOverlaySlot` 容器是 `.app-shell` 的直接子级）该选择器命中，迁移未做适配改动。
-- `mod.json` 的 `id` 使用仓库约定的 `postdare/` 前缀（见 `mods/chat-bg-lines/mod.json`），声明 `permissions: []`。
+- `mod.json` 的 `id` 使用仓库约定的 `postdare/` 前缀，声明 `permissions: []`。
 
 ## 测试
 

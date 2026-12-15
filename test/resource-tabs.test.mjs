@@ -130,7 +130,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     return value;
   };
   const project = await json("/projects", { name: "Atlas", repoDir: repo });
-  const ids = ["workspace-doctor", "log-lens", "quick-actions", "dev-services", "prompt-control"];
+  const ids = ["workspace-doctor", "log-lens", "dev-services", "prompt-control"];
   const fs = await import("node:fs");
   writeFileSync(
     join(repo, "server.mjs"),
@@ -189,7 +189,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     await p.getByTitle("打开资源工作区").click();
   }
   async function tab(i) {
-    const name = ["环境体检", "日志查看", "快捷操作", "开发服务", "提示词实验室"][i];
+    const name = ["环境体检", "日志查看", "开发服务", "提示词实验室"][i];
     const existing = p.getByRole("tab", { name, exact: true });
     if (await existing.count()) {
       await existing.click();
@@ -198,7 +198,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
       if (!(await entry.isVisible())) await p.getByRole("button", { name: "新建标签页", exact: true }).click();
       await entry.click();
     }
-    return i === 4 ? p.locator(".lab-root") : p.locator("section.pd-" + ids[i]);
+    return i === 3 ? p.locator(".lab-root") : p.locator("section.pd-" + ids[i]);
   }
   async function capture(pane, id) {
     assert.equal(await pane.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
@@ -211,7 +211,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await p.getByText("验收开发面板", { exact: true }).last().click();
   await p.locator('textarea[placeholder*="线程"]').first().waitFor();
   await openWorkspace();
-  const pc = await tab(4);
+  const pc = await tab(3);
   const button = (name) => pc.getByRole("button", { name, exact: true });
   await button("线程").click();
   assert.equal(await pc.getByText("编排器基础规则", { exact: true }).isVisible(), false);
@@ -300,7 +300,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await button("清除采集").click();
   await pc.getByText("未采集", { exact: true }).waitFor();
   await tab(0);
-  await tab(4);
+  await tab(3);
   await button("A/B").click();
   assert.ok((await pc.getByLabel("A 组系统提示").inputValue()).length > 100);
   await pc.getByLabel("A 组系统提示").fill("Answer directly");
@@ -332,17 +332,17 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   const quick = await tab(2);
   await quick.getByRole("searchbox").fill("check");
   await quick.getByRole("button", { name: "check", exact: true }).click();
-  await quick.getByText("执行脚本").click();
+  await quick.getByText("执行一次").click();
   await quick.getByText("成功", { exact: true }).waitFor();
   await quick.getByRole("searchbox").clear();
   await capture(quick, ids[2]);
   await quick.getByRole("button", { name: "check:config", exact: true }).click();
-  await quick.getByText("执行脚本").click();
+  await quick.getByText("执行一次").click();
   await quick.getByText("失败", { exact: true }).waitFor();
   await p.evaluate(() => localStorage.setItem("harness-theme-mode", "dark"));
   await p.reload();
   await openWorkspace();
-  await tab(4);
+  await tab(3);
   await button("线程").click();
   await button("仅看已修改 · 1").click();
   await button("替换").click();
@@ -367,7 +367,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   await log.getByText("没有匹配的日志").waitFor();
   await log.getByRole("searchbox").fill("REFUSED");
   await log.getByText("×2").waitFor();
-  const dev = await tab(3);
+  const dev = await tab(2);
   await dev.getByRole("button", { name: "dev", exact: true }).click();
   await dev.getByText("启动服务").click();
   let url;
@@ -378,7 +378,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
       .waitFor();
     url = (await dev.locator("pre").innerText()).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     assert.equal(await (await fetch(url, { headers: { connection: "close" } })).text(), "Atlas ready");
-    await capture(dev, ids[3]);
+    await capture(dev, ids[2] + "-running");
   } finally {
     await dev.getByText("停止服务").click();
     await dev.getByText("已停止", { exact: true }).waitFor();

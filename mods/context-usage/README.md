@@ -44,7 +44,7 @@ harness mods install postdare/harness-mods-marketplace#mods/context-usage
 - 刷新策略：**不做高频轮询**。挂载时取一次让按钮显示真实数字；每次打开面板（hover / focus / 点击）再取一次。失败 / 无数据时按钮只显圆环（无进度），面板显示 `—`。
 - 雾湖（mist-lake）可见性：纯圆环 `arc=--accent` / `track=--border-strong` 在雾湖浅色上保持可见；面板自身用不透明 `--surface-popover`；hover/focus 不出现任何底色（纯圆环），不遮挡雾湖，也未回退成实色卡片。
 - 样式：纯 CSS（内联 `style`），颜色全部取主题 token（`var(--accent)`、`var(--panel-accent)`、`var(--panel-bad)`、`var(--surface-popover)`、`var(--surface-*)`、`var(--border-*)`、`var(--text-*)`、`var(--radius-panel)`、`var(--shadow-popover)`、`var(--cds-fs-caption/footnote)`），明暗主题自动跟随，不依赖外部资源、不引入网络。触发器不再使用 `--ghost-hover`。
-- `mod.json` 的 `id` 使用仓库约定的 `postdare/` 前缀（见 `mods/chat-bg-lines/mod.json`），声明 `contributes.composer.action`、`permissions: []`。
+- `mod.json` 的 `id` 使用仓库约定的 `postdare/` 前缀，声明 `contributes.composer.action`、`permissions: []`。
 
 ## 测试
 

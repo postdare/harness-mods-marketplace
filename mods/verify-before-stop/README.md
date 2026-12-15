@@ -16,3 +16,7 @@ Bridge 侧事件中间件示例：只要 Agent 在会话中修改了代码文件
 1. 复制本目录到 `~/.harness/mods/verify-before-stop/`（或项目的 `.harness/mods/verify-before-stop/`）。
 2. 可选本地校验：`harness mods validate ~/.harness/mods/verify-before-stop`。
 3. 打开 **设置 → 扩展** → 点击 **重新加载** → **检查并信任…** → **启用**。
+
+## 和其他门禁一起使用
+
+改后必验跟踪写入之后有没有通过检查。内置「交付前核验」跟踪本回合失败的验证命令有没有重新通过。两者同时命中时，同一次收尾只会返回一条续跑请求。顾问只给建议。

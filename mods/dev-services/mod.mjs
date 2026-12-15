@@ -1,6 +1,25 @@
 const ID = "dev-services";
 const TITLE = "开发服务";
 
+// Bound the whole foreground job, including npm's shell and its children.
+const run = String.raw`
+const job = require("node:child_process").spawn("npm", ["run", process.argv[1]], { detached: true });
+job.stdin.end();
+let output = "", expired = false;
+for (const stream of [job.stdout, job.stderr]) {
+  stream.setEncoding("utf8");
+  stream.on("data", chunk => output = (output + chunk).slice(-12000));
+}
+const timer = setTimeout(() => {
+  expired = true;
+  try { process.kill(-job.pid, "SIGKILL"); } catch {}
+}, 45000);
+job.on("exit", (code, signal) => {
+  clearTimeout(timer);
+  process.stdout.write(JSON.stringify({ code, signal, expired, output }), () => process.exit());
+});
+`;
+
 // One local control socket per user, project and script. No PID files.
 const controller = String.raw`
 const net = require("node:net");
@@ -67,16 +86,17 @@ export function register(on, $) {
   let revision = 0;
   async function update(scope, state, action, value) {
     if (/^(run|start|stop)(-|$)/.test(action)) {
-      if (action !== state.confirm) throw new Error("操作已过期，请重新预览");
+      if (action !== state.confirm && action !== state.runConfirm) throw new Error("操作已过期，请重新预览");
       action = action.split("-")[0];
     }
     const previous = state.confirm;
     delete state.confirm;
+    delete state.runConfirm;
     let scripts;
     try {
       scripts = scriptsFor(scope);
     } catch (error) {
-      if (!state.name || action === "start") throw error;
+      if (!state.name || action === "start" || action === "run") throw error;
       scripts = [];
     }
     const items = scripts.map(([name, body]) => ({ name, body: redact(body) }));
@@ -91,13 +111,26 @@ export function register(on, $) {
     }
     if (!state.name) return { items };
     const name = state.name;
-    if (action === "start" && (!state.pending || state.pending !== scriptPreview(scripts, name).signature)) {
+    if ((action === "start" || action === "run") && (!state.pending || state.pending !== scriptPreview(scripts, name).signature)) {
       throw new Error("脚本已变化，请重新预览");
     }
     delete state.pending;
-    const mode = ["start", "stop"].includes(action) ? action : "status";
     const request = ++revision;
     state.request = request;
+    if (action === "run") {
+      const result = await $.process.exec(scope, "node", ["-e", run, "--", name], { timeoutMs: 55000 });
+      if (request !== state.request) throw new Error("操作已过期，请刷新");
+      if (result.exitCode !== 0) throw new Error("任务执行器异常退出");
+      const job = JSON.parse(result.stdout);
+      return {
+        items,
+        name,
+        status: job.expired ? "超时" : job.code === 0 ? "成功" : "失败",
+        exit: job.code ?? job.signal,
+        output: job.output.split("\n").map(redact).join("\n").slice(-6000),
+      };
+    }
+    const mode = ["start", "stop"].includes(action) ? action : "status";
     const result = await $.process.exec(scope, "node", ["-e", controller, "--", mode, name]);
     if (request !== state.request) throw new Error("操作已过期，请刷新");
     if (result.exitCode !== 0) throw new Error("无法连接服务控制器，请检查 Node、npm 或本地套接字");
@@ -127,11 +160,13 @@ export function register(on, $) {
     const { signature, text } = scriptPreview(scripts, name);
     state.pending = signature;
     state.confirm = "start-" + ++revision;
+    state.runConfirm = "run-" + ++revision;
     return {
       items,
       name,
       status: stopped ? "已停止" : "未运行",
       confirm: state.confirm,
+      runConfirm: state.runConfirm,
       preview: text,
     };
   }

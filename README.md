@@ -38,17 +38,13 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
-| [`mods/chat-bg-lines`](mods/chat-bg-lines) | `postdare/chat-bg-lines` | UI | 低 | 全局装饰：纯 CSS 网格线加淡光晕，跟随主题 |
 | [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator（project 作用域也映射编排器端点）作用域 |
 | [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
-| [`mods/repeat-guard`](mods/repeat-guard) | `postdare/repeat-guard` | Bridge | 低 | 连续重复工具调用时追加提醒 |
-| [`mods/turn-statistics`](mods/turn-statistics) | `postdare/turn-statistics` | Bridge | 低 | 回合统计，以状态条投影到输入框上方 |
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
 | [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | Bridge + UI | **高**（`process`） | 输入框上方的仓库、分支与增删行数胶囊 |
-| [`mods/advisor`](mods/advisor) | `postdare/advisor` | Bridge + UI | **高**（`session.write`、`model.complete`、`workspace.read`） | 回合结束前由第二个模型复核答案 |
+| [`mods/advisor`](mods/advisor) | `postdare/advisor` | Bridge + UI | **高**（`session.write`、`model.complete`、`workspace.read`） | 本地重复调用提醒，可开启第二模型复核 |
 | [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | Bridge + UI | **高**（`process`、`network`） | 作品卡片、右侧实时预览与批注回传 |
-| [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 管理 npm 常驻服务，查看状态和最近输出 |
-| [`mods/quick-actions`](mods/quick-actions) | `postdare/quick-actions` | Bridge + UI | **高**（`process`） | 预览并运行项目 npm 脚本 |
+| [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 预览 npm 脚本，执行一次或启动常驻服务 |
 | [`mods/workspace-doctor`](mods/workspace-doctor) | `postdare/workspace-doctor` | Bridge + UI | **高**（`process`） | 检查 Node、依赖、Git 和环境变量缺项 |
 | [`mods/log-lens`](mods/log-lens) | `postdare/log-lens` | Bridge + UI | **高**（`process`） | 按级别和关键词筛选项目日志 |
 | [`mods/prompt-control`](mods/prompt-control) | `postdare/prompt-control` | Bridge + UI | **高**（`prompt.core`、`prompt.empty`、`model.complete`） | Prompt Lab · 项目方案、真实回合采集与文本 A/B 对照 |
@@ -57,7 +53,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 ## 开发工具验收
 
-启用后，在资源工作区的新标签页选择开发服务、快捷操作、环境体检或日志查看。四个入口独立安装，使用当前项目根目录。只在可信项目运行 npm 脚本。
+启用后，在资源工作区的新标签页选择开发服务、环境体检或日志查看。三个入口独立安装，使用当前项目根目录。只在可信项目运行 npm 脚本。
 
 从 Marketplace 根目录运行，要求同级 Harness 已安装依赖并构建 UI，且已安装 Playwright Chromium。
 

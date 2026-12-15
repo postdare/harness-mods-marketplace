@@ -1,14 +1,13 @@
 {
   "id": "postdare/advisor",
   "name": "顾问",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
     "turn.beforeStop",
     "turn.settled",
     "prompt.before",
-    "tool.call",
     "tool.result",
     "command.invoke",
     "storage",

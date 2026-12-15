@@ -135,14 +135,16 @@ export default function createMod({ React, invokeCommand }) {
         ),
       );
       if (data.pid) body.push(div("info mono", "PID " + data.pid + "   ·   " + data.seconds + " 秒"));
+      if (data.exit != null) body.push(div("info mono", "退出码 " + data.exit));
       if (data.preview) body.push(h("pre", null, data.preview));
       const label = data.pid ? "停止服务" : "启动服务";
       if (data.confirm)
         body.push(
           div(
             "row wrap",
+            data.runConfirm && button("执行一次", () => send(data.runConfirm), "", "执行一次"),
             button(label, () => send(data.confirm), data.pid ? "bad" : "primary"),
-            div("muted", data.pid ? "仅停止本次启动的进程组" : "仅启动可信的前台服务"),
+            div("muted", data.pid ? "仅停止本次启动的进程组" : "单次限 45 秒，服务持续运行"),
           ),
         );
       if (data.output !== undefined) {

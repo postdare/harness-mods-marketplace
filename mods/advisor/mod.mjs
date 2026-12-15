@@ -10,7 +10,25 @@
 // Durable state (switch, counters, history) lives in `$.storage` per scope.
 // Per-turn advisories live in memory: they only matter until the next request,
 // and the card is read back from this same process.
-// The advisor never blocks a turn: any failure falls through to `next()`.
+// The advisor preserves the decision returned by downstream gates.
+
+const EXCLUDED_TOOLS = new Set([
+  "todo_write", "update_focus", "get_goal", "update_goal",
+  "update_todos",
+  "add_todo",
+  "complete_todo",
+  "update_todo",
+  "ask_user",
+  "render_ui",
+]);
+
+function canonicalJson(value) {
+  if (value === undefined) return "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const keys = Object.keys(value).filter((key) => value[key] !== undefined).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+}
 
 const STORAGE_KEY = "advisor_state";
 const MAX_HISTORY = 8;
@@ -228,14 +246,15 @@ export function register(on, $) {
   };
 
   on("turn.beforeStop", async (event, next) => {
+    // 只复核准备交付的回答。验证门禁要求续跑时，等下一次收尾。
+    const decision = await next();
+    if (decision.action !== "stop") return decision;
     const state = readState(event.scope);
-    if (!state.enabled || busy) return next();
-    // A continuation another Mod asked for must not trigger another review.
-    if (event.continuationCount > 0) return next();
+    if (!state.enabled || busy) return decision;
     const answer = String(event.answerText ?? "").trim();
-    if (answer.length < MIN_ANSWER_CHARS) return next();
+    if (answer.length < MIN_ANSWER_CHARS) return decision;
     const fingerprint = `${answer.length}:${answer.slice(0, 80)}`;
-    if (state.lastFingerprint === fingerprint) return next();
+    if (state.lastFingerprint === fingerprint) return decision;
 
     busy = true;
     try {
@@ -324,13 +343,13 @@ export function register(on, $) {
           : [{ at: $.clock.now(), severity, text: text.slice(0, 600) }, ...state.history].slice(0, MAX_HISTORY),
       };
       writeState(event.scope, nextState);
-      if (ok) return next();
+      if (ok) return decision;
       // Without a turn id there is nothing to anchor a card to: say so once, the advice still reaches the agent.
       if (event.turnId) rememberAdvisory(event.turnId, { at: $.clock.now(), severity, text: text.slice(0, 600) });
       else toast(event.scope, "info", `顾问建议（无法锚定回合）：${text.slice(0, 120)}`);
       // 不续跑、不注入：建议在 `turn.settled` 写成被动注记，模型看到的是工具观测，用户看不到消息气泡。
       queueNote(event.scope.conversationId, { severity, text: text.slice(0, 600) });
-      return next();
+      return decision;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       try {
@@ -339,7 +358,7 @@ export function register(on, $) {
         // 状态也写不进去就不拦回合。
       }
       toast(event.scope, "warn", `顾问调用失败：${briefError(error)}（完整错误见 /postdare/advisor:status）`);
-      return next();
+      return decision;
     } finally {
       busy = false;
     }
@@ -348,7 +367,10 @@ export function register(on, $) {
   // 回合已结算（空闲）：把建议写成被动注记，立即 append 进会话上下文。
   on("turn.settled", async (event, next) => {
     pendingInjectionsByConversation.delete(event.scope.conversationId);
-    midRunReviewsThisTurn.delete(event.scope.conversationId);
+    for (const map of [midRunReviewsThisTurn, recentCallsByConversation, repeatsByConversation,
+      errorStreakByConversation, resultsSinceReviewByConversation, recentResultsByConversation]) {
+      map.delete(event.scope.conversationId);
+    }
     const notes = pendingNotesByConversation.get(event.scope.conversationId);
     if (notes && notes.length > 0) {
       const queued = notes.splice(0, notes.length);
@@ -389,11 +411,10 @@ export function register(on, $) {
   // ---- 中途纠偏：重复调用与连续失败（不调模型，只在可疑时注入）----
   const MAX_TRACKED_CONVERSATIONS = 64;
   const MAX_RECENT_CALLS = 8;
-  const REPEAT_THRESHOLD = 3;
+  const REPEAT_THRESHOLDS = [3, 5, 8];
   /** conversationId -> 最近工具调用指纹。 */
   const recentCallsByConversation = new Map();
-  /** conversationId -> 已提醒过的键，避免同一个循环反复注入。 */
-  const warnedByConversation = new Map();
+  const repeatsByConversation = new Map();
   /** conversationId -> { tool, count }，同一工具的连续失败次数。 */
   const errorStreakByConversation = new Map();
 
@@ -404,18 +425,6 @@ export function register(on, $) {
     }
     map.set(conversationId, value);
   };
-
-  const warnOnce = (conversationId, key) => {
-    const seen = warnedByConversation.get(conversationId) ?? new Set();
-    if (seen.has(key)) return false;
-    if (seen.size >= 32) seen.clear();
-    seen.add(key);
-    track(warnedByConversation, conversationId, seen);
-    return true;
-  };
-
-  /** callId -> 重复调用建议，等这条调用的 tool.result 到来时挂成诊断。 */
-  const loopAdviceByCallId = new Map();
 
   /** conversationId -> 待注入下一次模型请求的建议（只有 concern 进）。 */
   const pendingInjectionsByConversation = new Map();
@@ -492,66 +501,52 @@ export function register(on, $) {
     }
   };
 
-  on("tool.call", async (event, next) => {
-    const fingerprint = `${event.tool}:${JSON.stringify(event.arguments ?? {}).slice(0, 200)}`;
-    const recent = recentCallsByConversation.get(event.scope.conversationId) ?? [];
-    recent.push(fingerprint);
-    while (recent.length > MAX_RECENT_CALLS) recent.shift();
-    track(recentCallsByConversation, event.scope.conversationId, recent);
-    const repeats = recent.filter((item) => item === fingerprint).length;
-    if (repeats >= REPEAT_THRESHOLD && warnOnce(event.scope.conversationId, fingerprint)) {
-      if (loopAdviceByCallId.size >= MAX_TRACKED_CONVERSATIONS) {
-        const oldest = loopAdviceByCallId.keys().next().value;
-        if (oldest !== undefined) loopAdviceByCallId.delete(oldest);
-      }
-      loopAdviceByCallId.set(event.callId, `你在重复同一个工具调用：${event.tool} 已用相同参数调用 ${repeats} 次，没有新信息。先看上一次的结果，必要时换一种查证方式；如果上一次是失败，先弄清失败原因再决定是否重试。`);
+  on("tool.result", async (event, next) => {
+    if (event.nested || EXCLUDED_TOOLS.has(event.tool)) return next();
+    const { conversationId } = event.scope;
+    const key = event.tool + ":" + canonicalJson(event.arguments ?? {});
+    const recent = recentCallsByConversation.get(conversationId) ?? [];
+    recent.push(key.slice(0, 200));
+    if (recent.length > MAX_RECENT_CALLS) recent.shift();
+    track(recentCallsByConversation, conversationId, recent);
+
+    const last = repeatsByConversation.get(conversationId);
+    const count = last?.key === key ? last.count + 1 : 1;
+    track(repeatsByConversation, conversationId, { key, count });
+    const errors = errorStreakByConversation.get(conversationId);
+    const failures = event.isError ? (errors?.tool === event.tool ? errors.count + 1 : 1) : 0;
+    track(errorStreakByConversation, conversationId, { tool: event.tool, count: failures });
+    const repeated = REPEAT_THRESHOLDS.includes(count);
+    const failed = failures === 3;
+    let message;
+    if (repeated || failed) {
+      message = repeated
+        ? event.tool + " 已连续 " + count + " 次使用相同参数。请核对上次结果，必要时换一种方式。"
+        : event.tool + " 已连续失败 " + failures + " 次。请先定位原因再重试。";
       $.ui.annotate({ kind: "toolCall", toolCallId: event.callId }, {
-        scope: event.scope,
-        key: "advisor-loop",
-        text: "顾问：重复调用",
-        detail: `${event.tool} ×${repeats}`,
-        tone: "warn",
+        scope: event.scope, key: "advisor-loop", tone: "warn",
+        text: repeated ? "顾问：重复调用" : "顾问：连续失败", detail: message,
       });
     }
-    return next();
-  });
-
-  on("tool.result", async (event, next) => {
-    const advice = [];
-    const loopAdvice = loopAdviceByCallId.get(event.callId);
-    if (loopAdvice) {
-      advice.push(loopAdvice);
-      loopAdviceByCallId.delete(event.callId);
-    }
-    const streak = errorStreakByConversation.get(event.scope.conversationId) ?? { tool: "", count: 0 };
-    if (event.isError && streak.tool === event.tool) streak.count += 1;
-    else {
-      streak.tool = event.tool;
-      streak.count = event.isError ? 1 : 0;
-    }
-    track(errorStreakByConversation, event.scope.conversationId, streak);
-    if (streak.count >= REPEAT_THRESHOLD && warnOnce(event.scope.conversationId, `errors:${event.tool}`)) {
-      advice.push(`${event.tool} 已连续失败 ${streak.count} 次。先读失败输出，分清是环境问题还是用法问题；不要原样重试同一个调用。`);
-    }
     const outcome = await next();
-    const recent = recentResultsByConversation.get(event.scope.conversationId) ?? [];
-    recent.push({ tool: event.tool, isError: event.isError, snippet: String(event.outputText ?? "").replace(/\s+/g, " ").slice(0, 160) });
-    while (recent.length > MAX_RECENT_RESULTS) recent.shift();
-    track(recentResultsByConversation, event.scope.conversationId, recent);
+    const results = recentResultsByConversation.get(event.scope.conversationId) ?? [];
+    results.push({ tool: event.tool, isError: event.isError, snippet: String(event.outputText ?? "").replace(/\s+/g, " ").slice(0, 160) });
+    while (results.length > MAX_RECENT_RESULTS) results.shift();
+    track(recentResultsByConversation, event.scope.conversationId, results);
     const since = (resultsSinceReviewByConversation.get(event.scope.conversationId) ?? 0) + 1;
     track(resultsSinceReviewByConversation, event.scope.conversationId, since);
     if (since >= MIDRUN_PERIOD_RESULTS) {
       track(resultsSinceReviewByConversation, event.scope.conversationId, 0);
       await maybeReviewMidRun(event.scope);
     }
-    if (advice.length === 0) return outcome;
+    if (!message) return outcome;
     // 诊断挂在工具结果上：模型看得到、用户看到的是工具卡片里的一行，没有用户气泡。
     const base = outcome ?? { isError: event.isError, outputText: event.outputText, diagnostics: event.diagnostics };
     return {
       ...base,
       diagnostics: [
         ...(base.diagnostics ?? []),
-        ...advice.map((message) => ({ severity: "warn", message, code: "postdare/advisor" })),
+        { severity: "warn", message, code: "postdare/advisor" },
       ],
     };
   });

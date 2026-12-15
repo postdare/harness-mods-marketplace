@@ -78,6 +78,9 @@ export function register(on, $) {
   on("turn.beforeStop", async (e, next) => {
     const state = states.get(e.scope.conversationId);
     if (!state || state.dirtyFiles.size === 0) return next();
+    // 同一次收尾只请求一次续跑，优先保留其他门禁给出的具体失败原因。
+    const decision = await next();
+    if (decision.action !== "stop") return decision;
 
     const files = [...state.dirtyFiles].slice(0, 8);
     $.ui.toast({

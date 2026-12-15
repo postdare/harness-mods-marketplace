@@ -1,7 +1,7 @@
 {
   "id": "postdare/verify-before-stop",
   "name": "改后必验门禁",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "permissions": [
     "tool.result",
     "turn.beforeStop",

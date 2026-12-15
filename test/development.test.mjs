@@ -43,7 +43,8 @@ async function fixture(t, id) {
   };
   register((name, ...args) => (handlers[name] = args.at(-1)), host);
   async function act(action, value) {
-    if (view?.confirm?.startsWith(action + "-")) action = view.confirm;
+    if (action === "run" && view?.runConfirm) action = view.runConfirm;
+    else if (view?.confirm?.startsWith(action + "-")) action = view.confirm;
     const result = await handlers["command.invoke"]({
       scope,
       modId: "postdare/" + id,
@@ -82,10 +83,11 @@ test("log tail filters, groups, masks and rejects escapes", async (t) => {
 });
 
 test("quick actions require a current preview and root", async (t) => {
-  const { act, write, host } = await fixture(t, "quick-actions");
+  const { act, write, host } = await fixture(t, "dev-services");
   assert.match(await act("run"), /重新预览/);
-  await act("choose", "check");
+  const stale = (await act("choose", "check")).confirm;
   const job = await act("run");
+  assert.match(await act(stale), /已过期/);
   assert.equal(job.exit, 0);
   assert.match(job.output, /12345/);
   await act("choose", "check");
@@ -113,6 +115,7 @@ test("service starts once, streams recent output and stops", async (t) => {
   try {
     const body = await until(/67890/);
     assert.ok(start.pid > 0);
+    assert.equal(start.runConfirm, undefined);
     assert.equal(body.pid, start.pid);
     write("package.json", "{}");
   } finally {
@@ -122,9 +125,9 @@ test("service starts once, streams recent output and stops", async (t) => {
 });
 
 test("stale buttons cannot run a newly selected script", async (t) => {
-  const { act, current } = await fixture(t, "quick-actions");
+  const { act, current } = await fixture(t, "dev-services");
   await act("choose", "dev");
-  const old = current().confirm;
+  const old = current().runConfirm;
   await act("choose", "check");
   assert.match(await act(old), /操作已过期/);
 });
@@ -165,14 +168,14 @@ test("log masking keeps error and warning counts separate", async (t) => {
   );
 });
 
-for (const id of ["dev-services", "quick-actions"])
-  test(id + " rechecks hook boundaries independently of preview formatting", async (t) => {
-    const { act, write, host } = await fixture(t, id);
+for (const action of ["start", "run"])
+  test(action + " rechecks hook boundaries independently of preview formatting", async (t) => {
+    const { act, write, host } = await fixture(t, "dev-services");
     const exec = host.process.exec;
     host.process.exec = (scope, cmd, args) =>
       cmd === "node" ? Promise.resolve({ exitCode: 0, stdout: "{}" }) : exec(scope, cmd, args);
     write("package.json", JSON.stringify({ scripts: { check: "echo ok\npostcheck → echo after" } }));
-    const { confirm } = await act("choose", "check");
+    await act("choose", "check");
     write("package.json", JSON.stringify({ scripts: { check: "echo ok", postcheck: "echo after" } }));
-    assert.match(await act(confirm), /脚本已变化/);
+    assert.match(await act(action), /脚本已变化/);
   });
