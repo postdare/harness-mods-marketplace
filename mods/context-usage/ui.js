@@ -143,9 +143,10 @@ export default function createMod({ React }) {
   const { useState, useEffect, useCallback, useRef } = React;
 
   const wrapStyle = { display: "inline-flex", minWidth: 0 };
-  // 触发器是**纯圆环**：无背景/边框/投影；hover/focus 时用圆形 ghost 底
-  // （--ghost-hover）轻微提示。焦点用**中性细环**（--border-strong）而非
-  // accent 蓝环：鼠标点击后不会在圆环周围出现蓝色背景块，融入 harness UI。
+  // 触发器是**纯圆环**：无背景/边框/投影。hover/focus 均**不出现任何底色**
+  // （用户反馈：--ghost-hover 浅灰圆底也算背景块，目标是无灰底、无蓝底的纯
+  // 圆环）。焦点仅用**极细中性环**（--border-strong）作为键盘聚焦提示，而非
+  // accent 蓝环：点击/悬停后圆环周围无蓝色背景块，融入 harness UI。
   const buttonStyle = {
     display: "inline-flex",
     alignItems: "center",
@@ -153,15 +154,19 @@ export default function createMod({ React }) {
     width: "22px",
     height: "22px",
     padding: 0,
+    // 正圆：宽高一致 + borderRadius 50%。不用 px 半径，避免宿主重置或宽高
+    // 不等时退化成椭圆/方形；appearance:none 去掉原生按钮 chrome（默认有
+    // 方形底/bevel），确保任何状态下都是纯圆环、无方形底色（用户反馈）。
     borderRadius: "50%",
     border: "none",
     background: "transparent",
+    appearance: "none",
+    WebkitAppearance: "none",
     color: "var(--text-primary)",
     cursor: "pointer",
     fontFamily: "inherit",
     transition: "background-color var(--dur-base) var(--ease-swift), box-shadow var(--dur-base) var(--ease-swift)",
   };
-  const hoverButtonStyle = { background: "var(--ghost-hover)" };
   // 焦点环：极细、中性（--border-strong）、几乎无感；不应用 accent 蓝环，
   // 避免点击后出现一圈蓝色背景/边框块（用户反馈）。
   const focusButtonStyle = { boxShadow: "0 0 0 1px var(--border-strong)" };
@@ -254,7 +259,6 @@ export default function createMod({ React }) {
     // 测试/预览可注入 usage；宿主只传 chip 契约 props，此时走挂载 fetch。
     const injectedUsage = props.usage;
     const [open, setOpen] = useState(false);
-    const [hovered, setHovered] = useState(false);
     const [focused, setFocused] = useState(false);
     const [fetchedUsage, setFetchedUsage] = useState(null);
     const [anchor, setAnchor] = useState(null);
@@ -332,12 +336,10 @@ export default function createMod({ React }) {
     // hover / 键盘 focus 打开；点击也可打开（不冲突）；移出时稍作延迟关闭，
     // 便于指针从按钮移到面板（面板与按钮间有间隙）。
     const handleEnter = () => {
-      setHovered(true);
       cancelClose();
       openPanel();
     };
     const handleLeave = () => {
-      setHovered(false);
       scheduleClose();
     };
     const handleFocus = () => {
@@ -400,7 +402,6 @@ export default function createMod({ React }) {
         className: "cu-meter-button",
         style: {
           ...buttonStyle,
-          ...(hovered || focused ? hoverButtonStyle : {}),
           ...(focused ? focusButtonStyle : {}),
         },
         onClick: handleClick,

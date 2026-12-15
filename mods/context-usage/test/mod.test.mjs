@@ -164,7 +164,11 @@ test("thread scope renders a pure-ring trigger (no bg/border/shadow), no text la
   assert.equal(button.props.style.boxShadow, undefined);
   assert.equal(button.props.style.width, "22px");
   assert.equal(button.props.style.height, "22px");
+  // 正圆：宽高一致 + borderRadius 50%（无方形底）；appearance:none 去原生 chrome。
+  assert.equal(button.props.style.width, button.props.style.height);
   assert.equal(button.props.style.borderRadius, "50%");
+  assert.equal(button.props.style.appearance, "none");
+  assert.equal(button.props.style.WebkitAppearance, "none");
   assert.equal(button.props["aria-label"], "上下文用量 50k / 200k");
   assert.equal(button.props.title, "50k / 200k");
   // 按钮无文字（只有圆环）。
@@ -238,31 +242,38 @@ test("hover opens the panel; panel shows header, 3 segment rows, and Total row",
   assert.match(textOf(total), /50k \/ 200k/);
 });
 
-test("keyboard focus opens the panel; hover ghost applies to the trigger", () => {
+test("keyboard focus opens the panel; focus/hover keep the trigger pure-ring (no ghost background)", () => {
   const mount = createMount();
   const props = { theme: "dark", scope: { kind: "thread", id: "t1" }, usage: normalUsage };
   let root = mount.render(props);
   const button0 = root.children.find((child) => child && child.type === "button");
   assert.equal(button0.props.style.background, "transparent");
 
-  // focus → 面板打开 + ghost 底；焦点环是**中性细环**，不应用 accent 蓝环
-  // （无蓝色背景块）。
+  // focus → 面板打开；背景保持 transparent（无 --ghost-hover 灰底）；焦点环是
+  // **极细中性环**（--border-strong），不应用 accent 蓝环（无蓝色背景块）；
+  // 焦点环为圆形跟随（正圆 + 无背景，无方形）。
   button0.props.onFocus();
   root = mount.render(props);
   const button1 = root.children.find((child) => child && child.type === "button");
-  assert.equal(button1.props.style.background, "var(--ghost-hover)");
+  assert.equal(button1.props.style.background, "transparent");
+  assert.doesNotMatch(button1.props.style.background, /ghost/);
+  assert.equal(button1.props.style.borderRadius, "50%");
   assert.equal(button1.props.style.boxShadow, "0 0 0 1px var(--border-strong)");
   assert.doesNotMatch(button1.props.style.boxShadow, /var\(--accent\)/);
   const popover = root.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
   assert.ok(popover, "focus should open the panel");
 
-  // hover 进入 → ghost 底（即使未 focus）。
+  // hover 进入 → 面板打开，但背景仍 transparent（纯圆环，无灰底）。
   const mount2 = createMount();
   let root2 = mount2.render(props);
   root2.props.onMouseEnter();
   root2 = mount2.render(props);
   const button2 = root2.children.find((child) => child && child.type === "button");
-  assert.equal(button2.props.style.background, "var(--ghost-hover)");
+  assert.equal(button2.props.style.background, "transparent");
+  assert.doesNotMatch(button2.props.style.background, /ghost/);
+  assert.equal(button2.props.style.boxShadow, undefined);
+  const popover2 = root2.children.find((child) => child && child.props && child.props.className === "cu-meter-popover");
+  assert.ok(popover2, "hover should open the panel");
 });
 
 test("percent ≥ 85 turns ring, header percent, and Total red", () => {
