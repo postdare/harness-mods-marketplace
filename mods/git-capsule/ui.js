@@ -7,7 +7,7 @@ const CODEUP_ICON = "data:image/svg+xml," + encodeURIComponent('<svg width="240"
 
 const CSS = `
 .git-capsule-strip {
-  container-type: inline-size;
+  container-type: inline-size; width: 100%;
   display: flex; justify-content: flex-end; min-width: 0; padding: 3px 2px 4px;
   color: var(--text-primary); font: 500 calc(12px * var(--fs-scale, 1))/1.4 var(--font-sans, system-ui);
 }
@@ -122,9 +122,11 @@ export default function createMod({ React, state }) {
   }
 
   return {
-    "composer.above": function GitCapsule(props) {
-      if (!props.visible || !props.projectId || !props.scope || !["project", "thread"].includes(props.scope.kind)) return null;
-      return h(Capsule, { ...props, key: `${props.projectId}:${props.scope.kind}:${props.scope.id}` });
+    statusViews: {
+      branch(props) {
+        if (!props.visible || !props.projectId || !props.scope || !["project", "thread"].includes(props.scope.kind)) return null;
+        return h(Capsule, { ...props, key: `${props.projectId}:${props.scope.kind}:${props.scope.id}` });
+      },
     },
   };
 }
