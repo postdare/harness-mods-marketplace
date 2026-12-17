@@ -190,7 +190,7 @@ const css = `
 .pc-btn.primary { background:var(--cta); border-color:var(--cta); color:var(--cta-fg); }
 .pc-btn.primary:hover { background:var(--cta-hover); }
 .pc-field-err { margin-top:6px; font-size:calc(11px * var(--fs-scale)); color:var(--status-bad); }
-.pc-foot { font-size:calc(11px * var(--fs-scale)); color:var(--text-muted); line-height:1.5; }
+.pc-foot { min-height:1.5em; font-size:calc(11px * var(--fs-scale)); color:var(--text-muted); line-height:1.5; }
 .pc-err { position:sticky; top:0; z-index:1; background:var(--surface-0); padding:9px 0; font-size:calc(11.5px * var(--fs-scale)); color:var(--status-bad); }
 .pc-wrap button:focus-visible, .pc-wrap select:focus-visible, .pc-wrap textarea:focus-visible { outline:none; box-shadow:var(--focus-ring); }
 .pc-filter {display:flex;gap:6px;align-items:center}
@@ -436,7 +436,6 @@ export default function createMod({ React, storage, invokeCommand }) {
     const commit = async (mutate) => {
       if (busy || revision === null) return false;
       setBusy(true);
-      setSaved(false);
       setErr("");
       try {
         const next = mutate(config);
@@ -449,6 +448,8 @@ export default function createMod({ React, storage, invokeCommand }) {
         setSaved(true);
         return true;
       } catch (e) {
+        // 失败时清掉过期的“已保存”，避免与错误提示并存；成功时不再闪回 false→true。
+        setSaved(false);
         setErr("保存失败，改动未生效。" + e.message);
         return false;
       } finally {
@@ -577,7 +578,11 @@ export default function createMod({ React, storage, invokeCommand }) {
           " ",
           h("button", { className: "pc-btn", disabled: busy, onClick: load }, "重新读取"),
         ),
-      saved && !err && h("div", { role: "status", className: "pc-foot" }, "已保存 · 下次请求生效"),
+      h(
+        "div",
+        { role: "status", className: "pc-foot" },
+        saved && !err ? "已保存 · 下次请求生效" : "",
+      ),
       !SLOTS.some((item) => matches(item, side)) &&
         h("div", { className: "pc-notice" }, needle ? "没有匹配的段落" : "当前范围没有修改"),
       ...SIDES.map(({ key: kind }) =>
