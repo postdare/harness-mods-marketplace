@@ -3,6 +3,9 @@ const GITHUB_PATH = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.
 
 const GITEE_PATH = "M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z";
 
+// Git mark from Simple Icons (CC0). Filled shape, Git official orange.
+const GIT_PATH = "M13.09 23.549a1.54 1.54 0 0 1-2.18 0L.451 13.089a1.54 1.54 0 0 1 0-2.179l7.191-7.19 2.733 2.733a1.85 1.85 0 0 0 .964 2.326v6.66a1.849 1.849 0 1 0 1.54 0V8.957l2.508 2.508a1.85 1.85 0 1 0 1.09-1.09l-2.634-2.634a1.85 1.85 0 0 0-2.378-2.377L8.73 2.63 10.91.451a1.54 1.54 0 0 1 2.179 0l10.459 10.46a1.54 1.54 0 0 1 0 2.179z";
+
 const CODEUP_ICON = "data:image/svg+xml," + encodeURIComponent('<svg width="240" height="240" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient x1="0%" y1="50%" x2="100.126%" y2="50%" id="a"><stop stop-color="#006ad4" stop-opacity=".5" offset="0%"/><stop stop-color="#006ad4" stop-opacity=".2" offset="100%"/></linearGradient><linearGradient x1="0%" y1="50%" x2="100%" y2="50%" id="b"><stop stop-color="#006ad4" offset="0%"/><stop stop-color="#006ad4" stop-opacity=".5" offset="100%"/></linearGradient></defs><g transform="translate(36 24)" fill="none"><path d="M94.84 148.36c-22.8 0-42.022-14.923-49.398-35.952-2.235-6.33-4.47-13.566-5.141-25.55-.224-5.427.223-10.628.223-10.628 6.93-19.898 27.717-31.656 51.633-32.56 20.34-1.13 38.445 9.723 47.833 26.23l36.657-22.16h.224C160.107 18.572 128.367-.874 92.38.03 42.76 1.16 2.079 42.087.068 92.284-1.944 147.004 41.195 192 95.063 192c29.951 0 56.774-14.019 74.208-35.952 1.565-2.035 1.341-4.974-.67-6.557l-27.046-21.255c-2.012-1.583-4.694-1.13-6.259.679-9.835 11.757-24.14 19.445-40.457 19.445Z" fill="url(#a)"/><path d="m168.6 149.49-27.045-21.254c-2.012-1.583-4.694-1.13-6.259.679-9.835 11.757-24.14 19.445-40.457 19.445-22.798 0-42.021-14.923-49.397-35.952-2.235-6.33-4.47-13.566-5.141-25.55-.224-5.427.223-10.628.223-10.628v-.452c3.8-40.7 37.775-72.13 78.679-72.582A95.87 95.87 0 0 0 92.381.03C42.76 1.16 2.079 42.087.068 92.284-1.944 147.004 41.195 192 95.063 192c29.951 0 56.774-14.019 74.208-35.952 1.565-2.035 1.341-4.974-.67-6.557Z" fill="url(#b)"/><ellipse fill="#006ad4" cx="158.542" cy="59.046" rx="21.458" ry="21.707"/></g></svg>');
 
 const CSS = `
@@ -75,9 +78,9 @@ export default function createMod({ React, state }) {
   function Icon({ kind, size = 14, ...props }) {
     if (kind === "github" || kind === "gitee") return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: kind === "gitee" ? "#c71d23" : "currentColor", "aria-hidden": true, "data-git-provider": kind, ...props }, h("path", { d: kind === "gitee" ? GITEE_PATH : GITHUB_PATH }));
     if (kind === "codeup") return h("img", { src: CODEUP_ICON, width: size, height: size, alt: "", "aria-hidden": true, "data-git-provider": "codeup", ...props });
+    if (kind === "git") return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#f03c2e", "aria-hidden": true, "data-git-provider": "git", ...props }, h("path", { d: GIT_PATH }));
     const paths = {
       branch: ["M6 3v12", "M18 6v2a4 4 0 0 1-4 4H6"],
-      repository: ["M4 4a2 2 0 0 1 2-2h14v20H6a2 2 0 0 1-2-2V4Z", "M4 17a2 2 0 0 1 2-2h14", "M8 6h7"],
     };
     return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, ...props },
       ...paths[kind].map((d, index) => h("path", { key: index, d })),
@@ -92,7 +95,7 @@ export default function createMod({ React, state }) {
     const branch = data ? data.branch || `HEAD ${data.head?.slice(0, 7) || "未提交"}` : "读取分支…";
     const detail = repositoryDetail(data);
     const remoteHost = data?.remote ? new URL(data.remote.webUrl).hostname : null;
-    const providerIcon = remoteHost === "github.com" ? "github" : remoteHost === "gitee.com" ? "gitee" : remoteHost === "codeup.aliyun.com" ? "codeup" : "repository";
+    const providerIcon = remoteHost === "github.com" ? "github" : remoteHost === "gitee.com" ? "gitee" : remoteHost === "codeup.aliyun.com" ? "codeup" : "git";
     const repositoryPath = data?.remote ? new URL(data.remote.webUrl).pathname.slice(1) : data?.worktree.split(/[\\/]/).pop() || "Git";
     const repository = providerIcon === "codeup" ? repositoryPath.slice(repositoryPath.lastIndexOf("/") + 1) : repositoryPath;
     const slash = repository.lastIndexOf("/");
@@ -102,7 +105,7 @@ export default function createMod({ React, state }) {
     return h("div", { className: "git-capsule-strip", "data-git-capsule": true, "aria-busy": busy },
       h("style", null, CSS),
       error ? h("div", { className: "git-capsule git-capsule-error" },
-        h(Icon, { kind: "repository", size: 18 }),
+        h(Icon, { kind: "git", size: 18 }),
         h("span", { role: "status", title: error }, error),
         h("button", { type: "button", "aria-label": "刷新 Git 状态", onClick: () => state.refresh("workspace.git", scope) }, "重试")) :
         h("div", { className: "git-capsule" },
