@@ -39,15 +39,6 @@ function backoffMs(retries) {
   return Math.min(RETRY_BASE_MS * Math.pow(2, Math.min(retries, 4)), RETRY_MAX_MS);
 }
 
-// An owner key with no session (empty, or `*:ws:<hash>` — e.g. the model ran the
-// CLI without --harness/--session) makes the artifact show offline. Only these
-// are adoptable; an owner that already carries a session belongs to another
-// agent and must never be taken.
-function needsAdopt(owner) {
-  if (!owner) return true;
-  return typeof owner === "string" && owner.includes(":ws:");
-}
-
 // Resolve the local installation, the Bridge port and the Open Artifacts daemon
 // port/workspace from the same environment as the project tools. Never accept
 // executable paths or frame addresses from chat. The daemon port lives in
@@ -84,15 +75,11 @@ export function register(on, $) {
   const binding = new Set();
   const sessions = new Map();
 
-  $.prompt.section("artifact-preview", ({ scope }) => {
-    if (!scope.issueId) return undefined;
-    return (
-      "Open Artifacts 在 Harness 中由原生「作品」标签页展示。创建作品并写入内容后，宿主自动打开预览。无需另行打开 view_url。校验优先使用作品的 check、snapshot。保留作品链接。" +
-      "用 open-artifacts CLI 创建、写入或校验作品时，请在命令末尾附加 `--harness harness --session " +
-      scope.issueId +
-      "`；这是让作品归属本线程、页面显示在线所必需的。"
-    );
-  });
+  $.prompt.section("artifact-preview", ({ scope }) =>
+    scope.issueId
+      ? "Open Artifacts 在 Harness 中由原生「作品」标签页展示。创建作品并写入内容后，宿主自动打开预览。无需另行打开 view_url。校验优先使用作品的 check、snapshot。保留作品链接。"
+      : undefined,
+  );
 
   // ---- one polling session per Harness thread ----
   function sessionOf(scope) {
@@ -273,17 +260,6 @@ export function register(on, $) {
     try {
       const item = (await catalog(scope)).get(key);
       if (!item) return out;
-      // A workspace-owned artifact (no session, e.g. the model ran the CLI without
-      // --harness/--session) shows offline. Adopt it to this thread's session so
-      // the page is online; never touch an owner that already has a session.
-      if (needsAdopt(item.owner)) {
-        try {
-          await cli(scope, "artifact", JSON.stringify({ action: "adopt", url: key }));
-        } catch (error) {
-          pollError = error.message;
-          $.ui.toast({ scope, level: "warn", text: "作品归属未更新，可能仍显示离线" });
-        }
-      }
       const existing = await api(scope, "bindings?bindingKey=" + encodeURIComponent(key));
       if (existing.bindings.length) return out;
       await api(scope, "bindings", "PUT", {
