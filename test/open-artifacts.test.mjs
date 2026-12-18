@@ -6,46 +6,81 @@ import { register } from "../mods/open-artifacts-bridge/mod.mjs";
 const scope = { projectId: "atlas", issueId: "t1", conversationId: "thread:t1", kind: "thread" };
 const key = "open-artifacts://artifact/art_atlas";
 const item = { url: key, title: "Atlas", type: "page", view_url: "http://127.0.0.1:8333/a/art_atlas" };
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 function fixture() {
   const hooks = {},
     data = new Map(),
     bindings = [],
-    received = [];
+    received = [],
+    toasts = [];
+  const daemon = { attach: [], status: [], wait: [], detach: [] };
+  const cliCalls = [];
+  // Messages session.wait / session.attach returns, or the override used to fail a poll.
+  const control = {
+    waitError: false,
+    attachError: false,
+    waitMessages: null,
+    attachInbox: null,
+    cliWaitMessages: [],
+    threads: null,
+    owner: "harness:t1",
+  };
   const host = {
     prompt: { section: (_, fn) => (hooks.section = fn) },
     storage: { get: (_, k) => ({ value: data.get(k) }), set: (_, k, v) => data.set(k, structuredClone(v)) },
     clock: {
       every: (_, fn) => {
-        hooks.poll = fn;
+        if (!hooks.poll) hooks.poll = fn;
+        else hooks.status = fn;
         return () => {};
       },
       now: () => 1,
     },
     host: {
       introspect: async () => ({
-        threads: [
-          { ...scope, state: "idle" },
-          { issueId: "t2", projectId: "other" },
-          { issueId: "t3", projectId: "atlas", state: "closed" },
-        ],
+        threads:
+          control.threads || [
+            { ...scope, state: "idle" },
+            { issueId: "t2", projectId: "other" },
+            { issueId: "t3", projectId: "atlas", state: "closed" },
+          ],
       }),
     },
-    ui: { toast: () => {}, signal: (s, topic, value) => hooks[topic]?.({ issueId: s.issueId, value }) },
+    ui: {
+      toast: (opts) => toasts.push(opts),
+      signal: (s, topic, value) => hooks[topic]?.({ issueId: s.issueId, value }),
+    },
     process: {
-      exec: async (_, cmd, args) => ({
-        exitCode: 0,
-        stdout: JSON.stringify(
-          args[0] === "-e"
-            ? { cli: "/test", port: 8001 }
-            : args[1] === "wait"
-              ? { messages: [] }
-              : { artifacts: [item] },
-        ),
-      }),
+      exec: async (_, cmd, args) => {
+        cliCalls.push(args);
+        if (args[0] === "-e")
+          return { exitCode: 0, stdout: JSON.stringify({ cli: "/test", port: 8001, daemonPort: 4800, workspace: "/project" }) };
+        if (args[1] === "wait") return { exitCode: 0, stdout: JSON.stringify({ messages: control.cliWaitMessages.splice(0) }) };
+        return { exitCode: 0, stdout: JSON.stringify({ artifacts: [{ ...item, owner: control.owner }] }) };
+      },
     },
     http: {
       fetch: async (url, options) => {
-        assert.equal(new URL(url).port, "8001");
+        const u = new URL(url);
+        if (u.pathname.startsWith("/api/open-artifacts.session.")) {
+          const path = u.pathname.slice("/api/open-artifacts.".length);
+          const method = path.split(".")[1];
+          const body = JSON.parse(options.body);
+          assert.ok(options.headers.Origin, "session requests carry a same-origin Origin");
+          assert.equal(options.headers["Content-Type"], "application/json");
+          daemon[method]?.push(body);
+          if (path === "session.wait" && control.waitError)
+            return { ok: false, status: 404, text: JSON.stringify({ message: "Attach the session first" }) };
+          if (path === "session.attach" && control.attachError)
+            return { ok: false, status: 500, text: JSON.stringify({ message: "daemon down" }) };
+          if (path === "session.wait")
+            return { ok: true, text: JSON.stringify({ messages: control.waitMessages ? control.waitMessages.splice(0) : [] }) };
+          if (path === "session.attach")
+            return { ok: true, text: JSON.stringify({ key: "harness:" + body.session, inbox: control.attachInbox ? control.attachInbox.splice(0) : [] }) };
+          return { ok: true, text: JSON.stringify({ ok: true }) };
+        }
+        assert.equal(u.port, "8001");
         if (options.method === "PUT") {
           const b = JSON.parse(options.body);
           bindings.push({ ...b, target: { issueId: b.target.threadId, kind: "thread" }, updatedAt: "2026-01-01" });
@@ -62,12 +97,13 @@ function fixture() {
   register((name, fn) => (hooks[name] = fn), host);
   const emit = (result, s = scope) =>
     hooks["tool.result"]({ scope: s, callId: "publish-1" }, () => ({ outputText: JSON.stringify(result) }));
-  return { hooks, data, bindings, received, emit };
+  return { hooks, data, bindings, received, toasts, daemon, cliCalls, control, emit };
 }
 
 test("作品仅绑定一次，忽略列表输出，不展示已关闭线程和其他项目", async () => {
   const { hooks, bindings, emit } = fixture();
   await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
   await emit({ artifacts: [item] });
   assert.equal(bindings.length, 0);
   await Promise.all([emit(item), emit(item, { ...scope, issueId: "t2" })]);
@@ -104,6 +140,302 @@ test("未绑定和不明确的批注留存待处理，不阻塞后续请求或�
   assert.equal(received[0].bindingKey, key);
   assert.equal(received[0].eventId, "ask_42");
   assert.equal(received[0].target, undefined);
+});
+
+test("turn.start 注册 polling 会话，attach 携带线程会话与 Harness 身份", async () => {
+  const { hooks, daemon } = fixture();
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  assert.equal(daemon.attach.length, 1);
+  const attach = daemon.attach[0];
+  assert.equal(attach.harness, "harness");
+  assert.equal(attach.session, "t1");
+  assert.equal(attach.agentName, "Harness");
+  assert.equal(attach.status, "running");
+  // The polling adapter keys the session by harness+session, so a project-pinned
+  // workspace is deliberately not sent (it would be wrong across projects).
+  assert.equal("workspace" in attach, false);
+});
+
+test("session.wait 消息经 inbound 投递并由 eventId 去重，turn.settled 上报 idle", async () => {
+  const { hooks, data, received, daemon, control } = fixture();
+  data.set("lastScope", scope);
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  control.waitMessages = [{ text: key + " Request: ask_42" }, { text: key + " Request: ask_42" }];
+  await hooks.poll();
+  await flush();
+  assert.equal(received.length, 2);
+  assert.equal(received[0].bindingKey, key);
+  assert.equal(received[0].eventId, "ask_42");
+  assert.equal(received[1].eventId, "ask_42");
+  // Both messages drained; nothing left pending.
+  assert.deepEqual(data.get("pending") || [], []);
+  assert.equal(daemon.status.at(-1)?.status, undefined);
+  await hooks["turn.settled"]({ scope }, () => {});
+  await flush();
+  const idle = daemon.status.filter((s) => s.status === "idle");
+  assert.equal(idle.length, 1);
+});
+
+test("暂停保留待处理消息，不投递也不清空", async () => {
+  const { hooks, data, received, control } = fixture();
+  data.set("lastScope", scope);
+  await hooks["command.invoke"]({ scope, modId: "postdare/open-artifacts-bridge", commandId: "listen", argumentText: "pause" });
+  data.set("pending", [{ text: key + " Request: ask_7", scope }]);
+  control.waitMessages = [{ text: key + " Request: ask_8" }];
+  await hooks.poll();
+  await flush();
+  assert.equal(received.length, 0);
+  assert.equal(data.get("pending").length, 1);
+  await hooks["command.invoke"]({ scope, modId: "postdare/open-artifacts-bridge", commandId: "listen", argumentText: "resume" });
+});
+
+test("错误重连有退避，不刷屏 toast", async () => {
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const { hooks, daemon, toasts, control } = fixture();
+    control.attachError = true;
+    await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+    await flush();
+    assert.equal(daemon.attach.length, 1);
+    // Backoff is in the future: the next poll must not re-attach.
+    await hooks.poll();
+    await flush();
+    assert.equal(daemon.attach.length, 1);
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 1);
+    // Advance past the backoff: the poll re-attaches.
+    now = 1000 + 5 * 1000 * 2 + 1;
+    await hooks.poll();
+    await flush();
+    assert.equal(daemon.attach.length, 2);
+    // Same error again: no extra toast.
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 1);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("attach 返回的 inbox 消息被投递而非丢弃", async () => {
+  const { hooks, data, received, control } = fixture();
+  data.set("lastScope", scope);
+  control.attachInbox = [{ text: key + " Request: ask_9" }];
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  assert.equal(received.length, 1);
+  assert.equal(received[0].bindingKey, key);
+  assert.equal(received[0].eventId, "ask_9");
+  assert.deepEqual(data.get("pending") || [], []);
+});
+
+test("暂停时照常保活但不投递，消息留存，恢复后投递", async () => {
+  const { hooks, data, received, daemon, control } = fixture();
+  data.set("lastScope", scope);
+  await hooks["command.invoke"]({
+    scope,
+    modId: "postdare/open-artifacts-bridge",
+    commandId: "listen",
+    argumentText: "pause",
+  });
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  // Pause only stops forwarding: the session still attaches and stays alive.
+  assert.equal(daemon.attach.length, 1);
+  control.waitMessages = [{ text: key + " Request: ask_11" }];
+  await hooks.poll();
+  await flush();
+  assert.equal(received.length, 0);
+  assert.equal(data.get("pending").length, 1);
+  assert.equal(daemon.wait.length >= 1, true);
+  await hooks["command.invoke"]({
+    scope,
+    modId: "postdare/open-artifacts-bridge",
+    commandId: "listen",
+    argumentText: "resume",
+  });
+  await hooks.poll();
+  await flush();
+  assert.equal(received.length, 1);
+  assert.equal(received[0].eventId, "ask_11");
+  assert.deepEqual(data.get("pending") || [], []);
+});
+
+test("清理已关闭线程，释放其会话且不再重连", async () => {
+  const { hooks, data, daemon } = fixture();
+  data.set("lastScope", scope);
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  await hooks["turn.start"]({ scope: { ...scope, issueId: "t3" }, turnId: "turn3" }, () => {});
+  await flush();
+  assert.equal(daemon.attach.length, 2);
+  await hooks.poll();
+  await flush();
+  assert.equal(daemon.detach.length, 1);
+  assert.equal(daemon.detach[0].session, "t3");
+  await hooks.poll();
+  await flush();
+  assert.equal(daemon.attach.length, 2);
+  assert.equal(daemon.detach.length, 1);
+});
+
+test("超过上限的会话被释放，保留活动线程", async () => {
+  const { hooks, data, daemon, control } = fixture();
+  const MAX = 16;
+  const total = MAX + 2;
+  data.set("lastScope", { ...scope, issueId: "cap0" });
+  control.threads = Array.from({ length: total }, (_, i) => ({ ...scope, issueId: "cap" + i, state: "idle" }));
+  for (let i = 0; i < total; i++) {
+    await hooks["turn.start"]({ scope: { ...scope, issueId: "cap" + i }, turnId: "turn" + i }, () => {});
+    await flush();
+  }
+  assert.equal(daemon.attach.length, total);
+  await hooks.poll();
+  await flush();
+  // The active thread is kept; the two least-recently-active others are released.
+  assert.equal(daemon.detach.length, total - MAX);
+  assert.equal(daemon.attach.length - daemon.detach.length, MAX);
+});
+
+test("重载后首轮轮询为有绑定且未关闭的线程 attach", async () => {
+  const { hooks, data, bindings, daemon, control } = fixture();
+  // Fresh register instance: the in-memory sessions start empty; only lastScope
+  // (persisted) remains, exactly like a mod reload/upgrade/Bridge restart.
+  data.set("lastScope", scope);
+  control.threads = [
+    { ...scope, state: "idle" },
+    { issueId: "t4", projectId: "atlas", state: "idle" },
+    { issueId: "t5", projectId: "atlas", state: "closed" },
+  ];
+  bindings.push(
+    { bindingKey: key, source: "open-artifacts", target: { kind: "thread", issueId: "t1" }, label: "C" },
+    { bindingKey: key + "2", source: "open-artifacts", target: { kind: "thread", issueId: "t4" }, label: "A" },
+    { bindingKey: key + "3", source: "open-artifacts", target: { kind: "thread", issueId: "t5" }, label: "B" },
+  );
+  await hooks.poll();
+  await flush();
+  const attachSessions = daemon.attach.map((b) => b.session);
+  assert.ok(attachSessions.includes("t1"), "当前有绑定的线程被重新 attach");
+  assert.ok(attachSessions.includes("t4"), "有绑定且未关闭的线程被 attach");
+  assert.ok(!attachSessions.includes("t5"), "有绑定但已关闭的线程不被 attach");
+});
+
+test("sweep 只 detach 明确 closed 的线程，不 detach introspect 缺失的线程", async () => {
+  const { hooks, data, daemon, control } = fixture();
+  data.set("lastScope", scope);
+  control.threads = [
+    { ...scope, state: "idle" },
+    { issueId: "t5", projectId: "atlas", state: "closed" },
+    { issueId: "t6", projectId: "atlas", state: "idle" },
+  ];
+  // t4 is attached but absent from introspect; t5 is closed; t6 is open.
+  for (const id of ["t4", "t5", "t6"]) {
+    await hooks["turn.start"]({ scope: { ...scope, issueId: id }, turnId: "turn" + id }, () => {});
+    await flush();
+  }
+  assert.equal(daemon.attach.length, 3);
+  daemon.attach.length = 0;
+  daemon.detach.length = 0;
+  await hooks.poll();
+  await flush();
+  const detached = daemon.detach.map((b) => b.session);
+  assert.ok(detached.includes("t5"), "明确 closed 的线程被 detach");
+  assert.ok(!detached.includes("t4"), "introspect 缺失的线程不被 detach");
+  assert.ok(!detached.includes("t6"), "开放的线程不被 detach");
+});
+
+test("跨项目恢复：lastScope 是项目 A，绑定线程 t9 属于项目 B 也 attach", async () => {
+  const { hooks, data, bindings, daemon, control } = fixture();
+  // lastScope is project A's orchestrator scope (no issueId), as in the real case.
+  data.set("lastScope", { kind: "orchestrator", projectId: "prjA", issueId: null });
+  control.threads = [
+    { kind: "thread", projectId: "prjA", issueId: "tA", state: "idle", title: "A" },
+    { kind: "thread", projectId: "prjB", issueId: "t9", state: "idle", title: "B" },
+  ];
+  bindings.push({
+    bindingKey: key,
+    source: "open-artifacts",
+    target: { kind: "thread", issueId: "t9" },
+    label: "B",
+  });
+  await hooks.poll();
+  await flush();
+  const attachSessions = daemon.attach.map((b) => b.session);
+  assert.ok(attachSessions.includes("t9"), "跨项目绑定线程 t9 被 attach");
+  assert.ok(!attachSessions.includes("tA"), "项目 A 无绑定的线程不被 attach");
+});
+
+test("无 lastScope 时也能恢复（从 introspect 找 scope）", async () => {
+  const { hooks, data, bindings, daemon, control } = fixture();
+  // No lastScope and no session: fresh install / cleared storage.
+  assert.equal(data.get("lastScope"), undefined);
+  control.threads = [{ kind: "thread", projectId: "prjB", issueId: "t9", state: "idle", title: "B" }];
+  bindings.push({
+    bindingKey: key,
+    source: "open-artifacts",
+    target: { kind: "thread", issueId: "t9" },
+    label: "B",
+  });
+  await hooks.poll();
+  await flush();
+  const attachSessions = daemon.attach.map((b) => b.session);
+  assert.ok(attachSessions.includes("t9"), "无 lastScope 时绑定线程 t9 被 attach");
+});
+
+test("CLI 调用携带 --harness/--session 使 owner key 与 attach key 一致", async () => {
+  const { hooks, cliCalls, emit } = fixture();
+  await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+  await flush();
+  await emit(item);
+  await flush();
+  const calls = cliCalls.filter((args) => args[0] !== "-e");
+  assert.ok(calls.length >= 1, "CLI was called for the artifact catalog");
+  for (const args of calls) {
+    const joined = args.join(" ");
+    assert.ok(joined.includes("--harness harness"), "CLI call names the harness: " + joined);
+    assert.ok(joined.includes("--session t1"), "CLI call names the thread session: " + joined);
+  }
+});
+
+test("prompt section 提示模型附加 --harness/--session", () => {
+  const { hooks } = fixture();
+  const text = hooks.section({ scope });
+  assert.match(text, /--harness harness --session t1/);
+  assert.match(text, /作品归属本线程/);
+  assert.equal(hooks.section({ scope: { projectId: "atlas" } }), undefined);
+});
+
+test("绑定 cli:ws 归属的作品会调用一次 adopt", async () => {
+  const { hooks, cliCalls, control, emit } = fixture();
+  control.owner = "cli:ws:abc123";
+  await emit(item);
+  await flush();
+  const adopts = cliCalls.filter((args) => {
+    try {
+      return JSON.parse(args[2]).action === "adopt";
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(adopts.length, 1);
+  assert.equal(JSON.parse(adopts[0][2]).url, key);
+  assert.ok(adopts[0].join(" ").includes("--session t1"));
+});
+
+test("绑定已有会话归属的作品不调用 adopt", async () => {
+  const { hooks, cliCalls, control, emit } = fixture();
+  control.owner = "harness:other-thread";
+  await emit(item);
+  await flush();
+  const adopts = cliCalls.filter((args) => {
+    try {
+      return JSON.parse(args[2]).action === "adopt";
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(adopts.length, 0);
 });
 
 test("缺少回合 ID 仍可交付，并且仅按项目、线程和工具调用关联卡片", async () => {
@@ -166,7 +498,9 @@ test("线程发布作品直接通知作品标签页，回合结束后不沿用�
     const signals = [];
     hooks.published = ({ issueId, value }) => signals.push({ issueId, ...JSON.parse(value) });
     await hooks["turn.start"]({ scope, turnId: "old" }, () => {});
+    await flush();
     await hooks[end]({ scope }, () => {});
+    await flush();
     await emit(item);
     await emit(item);
     assert.equal(bindings[0].metadata.turnId, null);
