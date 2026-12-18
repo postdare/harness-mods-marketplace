@@ -25,6 +25,17 @@ function fixture() {
     cliWaitMessages: [],
     threads: null,
     owner: "harness:t1",
+    // Each session's session.wait is a gate resolved by the test, so the mod's
+    // per-session loop is paced instead of spinning (the real daemon waits up to
+    // WAIT_TIMEOUT_MS; the fixture resolves on demand).
+    waitPenders: [],
+    releaseWait: (session, messages) => {
+      const idx = control.waitPenders.findIndex((p) => p.session === session);
+      if (idx === -1) return false;
+      const [p] = control.waitPenders.splice(idx, 1);
+      p.resolve({ ok: true, text: JSON.stringify({ messages: messages || [] }) });
+      return true;
+    },
   };
   const host = {
     prompt: { section: (_, fn) => (hooks.section = fn) },
@@ -75,7 +86,7 @@ function fixture() {
           if (path === "session.attach" && control.attachError)
             return { ok: false, status: 500, text: JSON.stringify({ message: "daemon down" }) };
           if (path === "session.wait")
-            return { ok: true, text: JSON.stringify({ messages: control.waitMessages ? control.waitMessages.splice(0) : [] }) };
+            return new Promise((resolve) => control.waitPenders.push({ session: body.session, resolve }));
           if (path === "session.attach")
             return { ok: true, text: JSON.stringify({ key: "harness:" + body.session, inbox: control.attachInbox ? control.attachInbox.splice(0) : [] }) };
           return { ok: true, text: JSON.stringify({ ok: true }) };
@@ -162,8 +173,8 @@ test("session.wait 消息经 inbound 投递并由 eventId 去重，turn.settled 
   data.set("lastScope", scope);
   await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
   await flush();
-  control.waitMessages = [{ text: key + " Request: ask_42" }, { text: key + " Request: ask_42" }];
-  await hooks.poll();
+  // The per-session wait loop is pending; release it with two messages.
+  control.releaseWait("t1", [{ text: key + " Request: ask_42" }, { text: key + " Request: ask_42" }]);
   await flush();
   assert.equal(received.length, 2);
   assert.equal(received[0].bindingKey, key);
@@ -241,21 +252,22 @@ test("暂停时照常保活但不投递，消息留存，恢复后投递", async
   });
   await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
   await flush();
-  // Pause only stops forwarding: the session still attaches and stays alive.
+  // Pause only stops forwarding: the session still attaches, stays alive and
+  // keeps its per-session wait loop running (paused just keeps messages pending).
   assert.equal(daemon.attach.length, 1);
-  control.waitMessages = [{ text: key + " Request: ask_11" }];
-  await hooks.poll();
+  assert.equal(daemon.wait.length >= 1, true);
+  control.releaseWait("t1", [{ text: key + " Request: ask_11" }]);
   await flush();
   assert.equal(received.length, 0);
   assert.equal(data.get("pending").length, 1);
-  assert.equal(daemon.wait.length >= 1, true);
   await hooks["command.invoke"]({
     scope,
     modId: "postdare/open-artifacts-bridge",
     commandId: "listen",
     argumentText: "resume",
   });
-  await hooks.poll();
+  // Next wait returns [] and drainPending delivers the retained message.
+  control.releaseWait("t1", []);
   await flush();
   assert.equal(received.length, 1);
   assert.equal(received[0].eventId, "ask_11");
@@ -381,6 +393,46 @@ test("无 lastScope 时也能恢复（从 introspect 找 scope）", async () => 
   await flush();
   const attachSessions = daemon.attach.map((b) => b.session);
   assert.ok(attachSessions.includes("t9"), "无 lastScope 时绑定线程 t9 被 attach");
+});
+
+test("会话 A 的 wait 先返回、B 的 wait 挂起时 A 立刻发起下一次 wait", async () => {
+  const { hooks, daemon, control } = fixture();
+  await hooks["turn.start"]({ scope: { ...scope, issueId: "tA" }, turnId: "turnA" }, () => {});
+  await hooks["turn.start"]({ scope: { ...scope, issueId: "tB" }, turnId: "turnB" }, () => {});
+  await flush();
+  const aBefore = daemon.wait.filter((b) => b.session === "tA").length;
+  const bBefore = daemon.wait.filter((b) => b.session === "tB").length;
+  assert.equal(aBefore, 1);
+  assert.equal(bBefore, 1);
+  // A's first wait returns a wake; B's wait stays pending (never released).
+  control.releaseWait("tA", [{ text: key + " Request: ask_42" }]);
+  await flush();
+  const aAfter = daemon.wait.filter((b) => b.session === "tA").length;
+  const bAfter = daemon.wait.filter((b) => b.session === "tB").length;
+  assert.ok(aAfter >= 2, "A 立刻发起了下一次 wait，不等 B 返回");
+  assert.equal(bAfter, 1, "B 的 wait 仍在挂起");
+});
+
+test("detach/清理后每会话循环停止", async () => {
+  const { hooks, daemon, control, data } = fixture();
+  // Poll scope is tA; the session to detach is tB (closed).
+  data.set("lastScope", { ...scope, issueId: "tA" });
+  await hooks["turn.start"]({ scope: { ...scope, issueId: "tB" }, turnId: "turnB" }, () => {});
+  await flush();
+  assert.equal(daemon.wait.filter((b) => b.session === "tB").length >= 1, true);
+  control.threads = [
+    { ...scope, issueId: "tA", state: "idle" },
+    { ...scope, issueId: "tB", state: "closed" },
+  ];
+  await hooks.poll();
+  await flush();
+  // Release the in-flight wait so the loop sees attached=false and exits.
+  control.releaseWait("tB", []);
+  await flush();
+  const snap1 = daemon.wait.filter((b) => b.session === "tB").length;
+  await new Promise((r) => setTimeout(r, 30));
+  const snap2 = daemon.wait.filter((b) => b.session === "tB").length;
+  assert.equal(snap1, snap2, "被 detach 的会话循环已停止，不再发起新 wait");
 });
 
 test("CLI 调用携带 --harness/--session 使 owner key 与 attach key 一致", async () => {

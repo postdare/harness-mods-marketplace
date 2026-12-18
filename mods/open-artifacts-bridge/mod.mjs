@@ -77,6 +77,7 @@ console.log(JSON.stringify({
 export function register(on, $) {
   let local;
   let pollScope = null;
+  let disposed = false;
   let paused = $.storage.get(null, "paused").value === true;
   let pollError = "";
   let lastSweep = 0;
@@ -99,7 +100,7 @@ export function register(on, $) {
     if (!scope?.issueId) return null;
     let s = sessions.get(scope.issueId);
     if (!s) {
-      s = { scope, attached: false, running: false, retryAt: 0, retries: 0, notified: false, lastActive: Date.now() };
+      s = { scope, attached: false, running: false, retryAt: 0, retries: 0, notified: false, lastActive: Date.now(), polling: false };
       sessions.set(scope.issueId, s);
     }
     return s;
@@ -209,6 +210,30 @@ export function register(on, $) {
       $.storage.set(null, "pending", pending);
       await drainPending(scope);
     }
+    // Start this session's own back-to-back wait loop (idempotent).
+    ensurePollLoop(s);
+  }
+
+  // One long-poll wait loop per attached session. A single batch wait in the
+  // poll timer made an early wake stall behind the slowest session's wait and
+  // left this session without an open poll past POLL_GRACE_MS (stale -> toast).
+  // The loop exits when the session is detached/cleaned up; it adds no $.clock
+  // timer, so the per-Mod 16-timer cap stays reserved for sweep + status.
+  function ensurePollLoop(s) {
+    if (!s.attached || s.polling) return;
+    s.polling = true;
+    void (async () => {
+      try {
+        // Back-to-back: a wait returns on a wake or after its timeout, so the
+        // next wait starts right away and the daemon always has an open poll.
+        // Exits when the session detaches or the mod is disposed.
+        while (s.attached && !disposed) {
+          await pollSession(s);
+        }
+      } finally {
+        s.polling = false;
+      }
+    })();
   }
 
   async function detach(scope) {
@@ -544,11 +569,13 @@ export function register(on, $) {
       lastSweep = Date.now();
       await sweepSessions(scope);
     }
-    const attached = [...sessions.values()].filter((s) => s.attached);
-    if (attached.length) await Promise.all(attached.map((s) => pollSession(s)));
+    // No batch wait here: each attached session already runs its own back-to-back
+    // wait loop (started by attach), so an early wake never stalls behind another
+    // session's long wait. This timer only sweeps and reconnects.
+    let anyOnline = [...sessions.values()].some((s) => s.attached);
     // Reconnect sessions that fell offline, on their backoff schedule. This keeps
-    // the mod recovering on its own after a wait error or a daemon restart.
-    let anyOnline = attached.length > 0;
+    // the mod recovering on its own after a wait error or a daemon restart; a
+    // successful attach restarts the session's own wait loop.
     for (const s of sessions.values()) {
       if (s.attached) {
         anyOnline = true;
@@ -592,6 +619,7 @@ export function register(on, $) {
   });
 
   return () => {
+    disposed = true;
     stopPoll();
     stopStatus();
     for (const s of sessions.values()) if (s.attached) void detach(s.scope);
