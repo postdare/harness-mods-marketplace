@@ -2,78 +2,52 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import createMod from '../ui.js';
 
-// Fake React: createElement builds a plain element tree; hooks are no-ops so the
-// real effect never runs here. We only assert the element structure returned.
-const React = {
-  createElement: (type, props, ...children) => ({ type, props, children }),
-  useRef: () => ({ current: null }),
-  useLayoutEffect: () => {},
-};
+const React = { createElement: (type, props, ...children) => ({ type, props, children }) };
+const view = createMod({ React })['overlay.ambient'];
+const css = view({ theme: 'light', visible: true }).children[0].children[0];
 
-const view = () => createMod({ React })['overlay.ambient'];
-const styleCss = (theme) => view()({ theme, visible: true })
-  .children.find((child) => child.type === 'style').children[0];
+function tokens(selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const block = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  assert.ok(block, `missing ${selector}`);
+  return Object.fromEntries([...block[1].matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+}
 
-test('createMod returns an overlay.ambient renderer', () => {
-  assert.ok(createMod({ React })['overlay.ambient']);
-});
-
-test('hidden view renders nothing', () => {
-  assert.equal(view()({ visible: false }), null);
-});
-
-test('visible view renders a claude-tone div with a non-interactive style', () => {
+test('slot is decorative, follows the theme, and disappears when hidden', () => {
+  assert.equal(view({ visible: false }), null);
   for (const theme of ['light', 'dark']) {
-    const scene = view()({ theme, visible: true });
-    assert.equal(scene.type, 'div');
-    // The root expresses pointer-events:none through the class, not a style prop.
-    assert.match(scene.props.className, /claude-tone/);
-    const style = scene.children.find((child) => child.type === 'style');
-    assert.match(style.children[0], /pointer-events\s*:\s*none/);
+    const element = view({ theme, visible: true });
+    assert.equal(element.type, 'div');
+    assert.equal(element.props['data-theme'], theme);
+    assert.equal(element.props.tabIndex, undefined);
+    assert.deepEqual(element.children.map((child) => child.type), ['style']);
+  }
+  assert.match(css, /\.claude-tone\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(css, /@media not \(forced-colors: active\)/);
+});
+
+test('light and dark palettes set readable text and the message bubble', () => {
+  const light = tokens(':root');
+  const dark = tokens(':root[data-mode="dark"]');
+  assert.deepEqual([light['--surface-0'], light['--surface-1'], light['--surface-2']], ['#FFFFFF', '#FFFFFF', '#FFFFFF']);
+  assert.deepEqual([light['--tint'], light['--tint-text'], light['--text-secondary']], ['#FBEEEA', '#191919', '#666666']);
+  assert.deepEqual([dark['--surface-0'], dark['--surface-1'], dark['--surface-2']], ['#262624', '#262624', '#30302E']);
+  assert.deepEqual([dark['--tint'], dark['--tint-text'], dark['--text-secondary']], ['#30302E', '#FAF9F5', '#C2C0B6']);
+  assert.equal(light['--claude-sidebar'], '#EBEAEA');
+  assert.equal(dark['--claude-sidebar'], '#1F1E1D');
+  assert.notEqual(light['--surface-1'], light['--claude-sidebar']);
+  assert.notEqual(dark['--surface-1'], dark['--claude-sidebar']);
+  for (const palette of [light, dark]) {
+    for (const name of ['--border', '--border-strong', '--ghost-hover', '--ghost-selected', '--code-bg', '--clay', '--link', '--chip-text', '--command-text']) {
+      assert.ok(palette[name], `${name} is required`);
+    }
   }
 });
 
-test('theme selects one of two ambient palettes via data-theme', () => {
-  assert.equal(view()({ theme: 'light', visible: true }).props['data-theme'], 'light');
-  assert.equal(view()({ theme: 'dark', visible: true }).props['data-theme'], 'dark');
-});
-
-test('overrides host surface tokens for both light and dark themes', () => {
-  const css = styleCss('light');
-  // 浅色 :root（特异性 0,1,0）覆盖宿主浅色令牌。
-  assert.match(css, /:root\s*\{[^}]*--surface-0:\s*#FAF9F5/i);
-  assert.match(css, /:root\s*\{[^}]*--surface-1:\s*#F0EEE6/i);
-  assert.match(css, /:root\s*\{[^}]*--surface-2:\s*#FDFCF9/i);
-  // 暗色 :root[data-mode="dark"]（特异性 0,2,0）覆盖宿主暗色令牌，且盖过浅色 :root。
-  assert.match(css, /:root\[data-mode="dark"\]\s*\{[^}]*--surface-0:\s*#262624/i);
-  assert.match(css, /:root\[data-mode="dark"\]\s*\{[^}]*--surface-1:\s*#1F1E1D/i);
-  assert.match(css, /:root\[data-mode="dark"\]\s*\{[^}]*--surface-2:\s*#30302E/i);
-  // 边框与浮层也被覆盖。
-  assert.match(css, /--border-strong:\s*#D1CFC5/i);
-  assert.match(css, /--surface-popover:/i);
-  assert.match(css, /--border-strong:\s*#3D3D3A/i);
-});
-
-test('sidebar and resource pane are made solid (not 29% translucent)', () => {
-  const css = styleCss('light');
-  // 宿主 ambient.css 对这两个选择器做 29% 混合 + blur；Mod 以 !important 复原实色。
-  assert.match(css, /\.workspace-grid>aside\.bg-surface-1/);
-  assert.match(css, /#resource-pane:not\(\[data-wide="true"\]\)/);
-  assert.match(css, /background-color:\s*var\(--surface-1\)\s*!important/);
-  assert.match(css, /backdrop-filter:\s*none\s*!important/);
-});
-
-test('ambient layer uses a Claude page gradient, no white radial highlight', () => {
-  assert.match(styleCss('light'), /\[data-theme="light"\]\{[^}]*background:linear-gradient\(180deg,#FAF9F5/i);
-  assert.match(styleCss('dark'), /\[data-theme="dark"\]\{[^}]*background:linear-gradient\(180deg,#262624/i);
-  assert.doesNotMatch(styleCss('light'), /radial-gradient/);
-  assert.doesNotMatch(styleCss('dark'), /radial-gradient/);
-});
-
-test('no focusable elements; children are only style nodes', () => {
-  for (const theme of ['light', 'dark']) {
-    const scene = view()({ theme, visible: true });
-    assert.equal(scene.props.tabIndex, undefined);
-    assert.ok(scene.children.every((child) => child.type === 'style'));
-  }
+test('sidebar, resource pane and composer use their respective solid surfaces', () => {
+  assert.match(css, /\.workspace-grid\s*>\s*aside\.bg-surface-1\s*,\s*#workspace\s*>\s*header\.workspace-topbar\s*>\s*span\.bg-surface-1\s*\{[^}]*background-color:\s*var\(--claude-sidebar\)\s*!important;[^}]*backdrop-filter:\s*none\s*!important/);
+  assert.match(css, /#resource-pane:not\(\[data-wide="true"\]\)\s*\{[^}]*background-color:\s*var\(--surface-0\)\s*!important/);
+  assert.match(css, /\.cds-composer:not\(\.cds-composer-drag\)::before\s*\{[^}]*background-color:\s*var\(--surface-2\)/);
+  assert.match(css, /\.claude-tone\[data-theme="light"\]\s*\{\s*background:\s*#FFFFFF/);
+  assert.match(css, /\.claude-tone\[data-theme="dark"\]\s*\{\s*background:\s*#262624/);
 });

@@ -1,29 +1,83 @@
-// Claude 暖纸：覆盖宿主工作区主题为 Claude 风格暖纸配色（overlay.ambient 槽）。
-// 1) 覆盖宿主主题变量：浅色用 :root，暗色用 :root[data-mode="dark"]（宿主暗色选择器
-//    特异性 (0,2,0) > 浅色 :root (0,1,0)，所以暗色规则天然盖过浅色，不会串色）。
-// 2) 侧边栏与右侧资源面板恢复实色并去掉毛玻璃：宿主 ambient.css 在 overlay.ambient
-//    有内容时把它们设为 29% 半透明 + blur（特异性约 (0,6,1) / (1,5,0)），需 !important
-//    才能可靠复原为实色 var(--surface-1)。
-// 3) 底层 ambient 铺 Claude 页面色轻微暖渐变，主区/线程区透出此层。
-// 纯装饰：根元素 pointer-events:none、无可聚焦元素，不改任何会话或项目数据。
+// The ambient slot owns this stylesheet: removing the view restores host colors.
 const css = `
-:root{--surface-0:#FAF9F5;--surface-1:#F0EEE6;--surface-2:#FDFCF9;--surface-3:#FDFCF9;--surface-popover:#FDFCF9;--border:#E8E6DC;--border-strong:#D1CFC5}
-:root[data-mode="dark"]{--surface-0:#262624;--surface-1:#1F1E1D;--surface-2:#30302E;--surface-3:#3A3936;--surface-popover:#30302E;--border:rgba(255,255,255,.12);--border-strong:#3D3D3A}
-.workspace-grid>aside.bg-surface-1,#resource-pane:not([data-wide="true"]){background-color:var(--surface-1)!important;backdrop-filter:none!important}
-.claude-tone{position:absolute;inset:0;pointer-events:none}
-.claude-tone[data-theme="light"]{background:linear-gradient(180deg,#FAF9F5 0%,#F5F2EA 100%)}
-.claude-tone[data-theme="dark"]{background:linear-gradient(180deg,#262624 0%,#222120 100%)}
+@media not (forced-colors: active) {
+  :root {
+    --surface-0: #FFFFFF;
+    --surface-1: #FFFFFF;
+    --claude-sidebar: #EBEAEA;
+    --surface-2: #FFFFFF;
+    --surface-3: #F2F2F2;
+    --surface-popover: #FFFFFF;
+    --border: #E6E5E5;
+    --border-strong: #D5D4D4;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --text-muted: #70706E;
+    --tint: #FBEEEA;
+    --tint-text: #191919;
+    --ghost-hover: #F2F2F2;
+    --ghost-selected: #ECE9E8;
+    --code-bg: #F2F2F2;
+    --chip-bg: #F2F2F2;
+    --clay: #B95638;
+    --link: #A8472C;
+    --link-soft: #FBEEEA;
+    --link-soft-hover: #F3DFD8;
+    --chip-text: #A8472C;
+    --command-text: #A8472C;
+    --focus-ring: inset 0 0 0 1px var(--surface-1), 0 0 0 1.5px var(--clay), 0 0 6px 1px rgba(185,86,56,.25);
+  }
+  :root[data-mode="dark"] {
+    --surface-0: #262624;
+    --surface-1: #262624;
+    --claude-sidebar: #1F1E1D;
+    --surface-2: #30302E;
+    --surface-3: #3A3936;
+    --surface-popover: #30302E;
+    --border: rgba(255,255,255,.12);
+    --border-strong: #555450;
+    --text-primary: #FAF9F5;
+    --text-secondary: #C2C0B6;
+    --text-muted: #AAA9A2;
+    --tint: #30302E;
+    --tint-text: #FAF9F5;
+    --ghost-hover: #3A3936;
+    --ghost-selected: #45433F;
+    --code-bg: #30302E;
+    --chip-bg: #3A3936;
+    --clay: #E5977D;
+    --link: #EAA68F;
+    --link-soft: rgba(217,119,87,.16);
+    --link-soft-hover: rgba(217,119,87,.24);
+    --chip-text: #EAA68F;
+    --command-text: #EAA68F;
+    --focus-ring: inset 0 0 0 1px var(--surface-1), 0 0 0 1.5px var(--clay), 0 0 8px 2px rgba(229,151,125,.3);
+  }
+  .workspace-grid > aside.bg-surface-1,
+  #workspace > header.workspace-topbar > span.bg-surface-1 {
+    background-color: var(--claude-sidebar) !important;
+    backdrop-filter: none !important;
+  }
+  #resource-pane:not([data-wide="true"]) {
+    background-color: var(--surface-0) !important;
+    backdrop-filter: none !important;
+  }
+  .app-shell:has(> [data-mod-slot="overlay.ambient"]:not([hidden]):not(:empty)) #workspace .cds-composer:not(.cds-composer-drag)::before {
+    background-color: var(--surface-2);
+    backdrop-filter: none;
+  }
+  .claude-tone { position: absolute; inset: 0; pointer-events: none; }
+  .claude-tone[data-theme="light"] { background: #FFFFFF; }
+  .claude-tone[data-theme="dark"] { background: #262624; }
+}
 `;
 
 export default function createMod({ React }) {
   function ClaudeTone({ theme, visible }) {
     if (!visible) return null;
-    const dark = theme === 'dark';
-    return React.createElement(
-      'div',
-      { className: 'claude-tone', 'data-theme': dark ? 'dark' : 'light' },
-      React.createElement('style', null, css),
-    );
+    return React.createElement('div',
+      { className: 'claude-tone', 'data-theme': theme === 'dark' ? 'dark' : 'light' },
+      React.createElement('style', null, css));
   }
   return { 'overlay.ambient': ClaudeTone };
 }
