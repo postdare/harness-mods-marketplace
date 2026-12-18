@@ -16,7 +16,8 @@
 - **会话清理**：轮询循环每 60s 用 `host.introspect` 核对线程，把已关闭或已消失线程的会话 detach 并从内部 Map 删除（释放其长轮询），并对同时在线会话设上限（16 个），超出时先释放最久没有回合活动的会话。被释放的会话其 wake 在 inbox 排队，线程再次活跃时由 attach 接回并投递，不会丢失。
 - **重连与退避**：`session.wait` 报错或连接断开时，会话标记为离线，按 5s→10s→20s→40s→60s 退避重连（`retryAt`），只在状态切换时提示一次 toast，不刷屏。
 - **后备**：没有任何会话在线时，回退到 `open-artifacts wait`（CLI inbox）排空消息；它使用与 attach 相同的会话键，因此在线时不与 `session.wait` 争抢。仅旧版 CLI 作品（owner `cli:ws:<hash>`）的批注不在这个会话键上，仍走 inbox，但不会被本 Mod 在线会话轮询到（见下方限制）。
-- **owner 一致性**：本 Mod 的所有 CLI 调用（`artifact list`、工具绑定等）都带 `--harness harness --session <threadId>`，这样新创建的 owner key 与 attach key 一致（`harness:<threadId>`）。旧作品 owner 为 `cli:ws:<hash>`，不会自动变在线，不必迁移。
+- **owner 一致性**：本 Mod 的所有 CLI 调用（`artifact list`、工具绑定、adopt 等）都带 `--harness harness --session <threadId>`，这样新创建的 owner key 与 attach key 一致（`harness:<threadId>`）。
+- **模型创建的作品**：`$.prompt.section` 会提示模型，用 open-artifacts CLI 创建、写入或校验作品时，在命令末尾附加 `--harness harness --session <threadId>`，让作品归属本线程并在页面显示在线。若某作品仍是无 session 的 CLI/工作区归属（`cli:ws:<hash>`，通常是模型自己跑 `publish` 没带参数），绑定它时本 Mod 用 `artifact adopt` 把 owner 收归本线程会话——只收无 session 的归属，带 session 的归属不动，避免抢其他会话的作品。adopt 失败不阻断绑定与通知，只记 pollError 或一条提示。旧版未绑定的 CLI 作品（`cli:ws:<hash>`）不会自动迁移；只有被本 Mod 绑定时才会被 adopt 到本线程。
 
 ## 环境和权限
 
@@ -50,4 +51,4 @@ bash ../harness/scripts/run-isolated-tests.sh node --test --test-concurrency=1 t
 3. 页面/Shell 应把当前线程的会话显示为**在线**（守护进程 `presenceOf(artifact)` 返回 `online`，因为 owner 会话 `harness:<threadId>` 有 polling adapter 连接）。旧版 CLI 作品（owner `cli:ws:<hash>`）仍显示离线，这是预期行为。
 4. 在作品页发一条批注或修改请求，应通过 `session.wait` 被本 Mod 收到并投递到 `/inbound/events`（无需等 inbox 排队）。
 
-**隔离验证**（不要求每次运行）：上述单元测试 `node --test test/open-artifacts.test.mjs` 覆盖 attach 被调用、attach 返回的 inbox 消息被投递、wait 消息经 inbound 投递并由 eventId 去重、暂停时保活但不投递且恢复后投递、已关闭线程被清理、在线会话上限被强制、turn.settled 上报 idle、错误重连退避、CLI 调用带 `--harness/--session`。
+**隔离验证**（不要求每次运行）：上述单元测试 `node --test test/open-artifacts.test.mjs` 覆盖 attach 被调用、attach 返回的 inbox 消息被投递、wait 消息经 inbound 投递并由 eventId 去重、暂停时保活但不投递且恢复后投递、已关闭线程被清理、在线会话上限被强制、turn.settled 上报 idle、错误重连退避、CLI 调用带 `--harness/--session`、prompt 提示模型带 `--harness/--session`、`cli:ws` 归属自动 adopt、带会话归属不 adopt。

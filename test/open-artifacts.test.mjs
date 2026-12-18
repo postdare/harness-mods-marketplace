@@ -17,7 +17,15 @@ function fixture() {
   const daemon = { attach: [], status: [], wait: [], detach: [] };
   const cliCalls = [];
   // Messages session.wait / session.attach returns, or the override used to fail a poll.
-  const control = { waitError: false, attachError: false, waitMessages: null, attachInbox: null, cliWaitMessages: [], threads: null };
+  const control = {
+    waitError: false,
+    attachError: false,
+    waitMessages: null,
+    attachInbox: null,
+    cliWaitMessages: [],
+    threads: null,
+    owner: "harness:t1",
+  };
   const host = {
     prompt: { section: (_, fn) => (hooks.section = fn) },
     storage: { get: (_, k) => ({ value: data.get(k) }), set: (_, k, v) => data.set(k, structuredClone(v)) },
@@ -49,7 +57,7 @@ function fixture() {
         if (args[0] === "-e")
           return { exitCode: 0, stdout: JSON.stringify({ cli: "/test", port: 8001, daemonPort: 4800, workspace: "/project" }) };
         if (args[1] === "wait") return { exitCode: 0, stdout: JSON.stringify({ messages: control.cliWaitMessages.splice(0) }) };
-        return { exitCode: 0, stdout: JSON.stringify({ artifacts: [item] }) };
+        return { exitCode: 0, stdout: JSON.stringify({ artifacts: [{ ...item, owner: control.owner }] }) };
       },
     },
     http: {
@@ -301,6 +309,46 @@ test("CLI 调用携带 --harness/--session 使 owner key 与 attach key 一致",
     assert.ok(joined.includes("--harness harness"), "CLI call names the harness: " + joined);
     assert.ok(joined.includes("--session t1"), "CLI call names the thread session: " + joined);
   }
+});
+
+test("prompt section 提示模型附加 --harness/--session", () => {
+  const { hooks } = fixture();
+  const text = hooks.section({ scope });
+  assert.match(text, /--harness harness --session t1/);
+  assert.match(text, /作品归属本线程/);
+  assert.equal(hooks.section({ scope: { projectId: "atlas" } }), undefined);
+});
+
+test("绑定 cli:ws 归属的作品会调用一次 adopt", async () => {
+  const { hooks, cliCalls, control, emit } = fixture();
+  control.owner = "cli:ws:abc123";
+  await emit(item);
+  await flush();
+  const adopts = cliCalls.filter((args) => {
+    try {
+      return JSON.parse(args[2]).action === "adopt";
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(adopts.length, 1);
+  assert.equal(JSON.parse(adopts[0][2]).url, key);
+  assert.ok(adopts[0].join(" ").includes("--session t1"));
+});
+
+test("绑定已有会话归属的作品不调用 adopt", async () => {
+  const { hooks, cliCalls, control, emit } = fixture();
+  control.owner = "harness:other-thread";
+  await emit(item);
+  await flush();
+  const adopts = cliCalls.filter((args) => {
+    try {
+      return JSON.parse(args[2]).action === "adopt";
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(adopts.length, 0);
 });
 
 test("缺少回合 ID 仍可交付，并且仅按项目、线程和工具调用关联卡片", async () => {
