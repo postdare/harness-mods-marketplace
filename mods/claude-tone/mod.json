@@ -1,0 +1,10 @@
+{
+  "id": "postdare/claude-tone",
+  "name": "Claude 暖纸",
+  "version": "1.0.0",
+  "slots": [
+    "overlay.ambient"
+  ],
+  "permissions": [],
+  "ui": "ui.js"
+}

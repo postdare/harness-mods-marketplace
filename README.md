@@ -40,6 +40,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 |---|---|---|---|---|
 | [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator（project 作用域也映射编排器端点）作用域 |
 | [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
+| [`mods/claude-tone`](mods/claude-tone) | `postdare/claude-tone` | UI | 低 | 工作区全局背景色：Claude 风格暖纸观感（浅色暖米白、深色暖深灰），明暗主题跟随；纯声明式 CSS 装饰，不拦截输入 |
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
 | [`mods/swarm-board`](mods/swarm-board) | `postdare/swarm-board` | Bridge + UI | 低 | 顶栏按钮 + 依赖图看板，只读观测：侧录 workflow 工具返回成镜像，点开看成员依赖、状态着色与流动、等待验收关卡 |
 | [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | UI | 低（`workspace.git`） | 输入框上方的仓库、分支与增删行数胶囊 |
