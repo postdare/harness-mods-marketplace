@@ -38,6 +38,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
+| [`mods/token-saver`](mods/token-saver) | `postdare/token-saver` | Bridge + UI | 中 | 精简请求中的工具文本，保留历史原文，资源面板显示压缩统计与策略。需要支持 tool.context 的 Harness。 |
 | [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator（project 作用域也映射编排器端点）作用域 |
 | [`mods/mist-lake`](mods/mist-lake) | `postdare/mist-lake` | UI | 低 | 工作区背景：canvas 绘制的雾湖全景，明暗主题跟随 |
 | [`mods/claude-tone`](mods/claude-tone) | `postdare/claude-tone` | UI | 低 | 工作区 Claude 风格配色：白色主区、浅灰侧栏与淡蜜桃消息，深色暖炭灰；明暗主题跟随，不拦截输入 |
