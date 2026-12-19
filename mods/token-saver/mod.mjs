@@ -21,6 +21,51 @@ function compactJson(text) {
   });
 }
 
+// Group adjacent records only. Never sort, trim matches or discard unmatched lines.
+function groupPaths(text, command) {
+  const search = /(?:^|[;&|\n(])\s*(?:rg|grep)\s/.test(command);
+  const status = /(?:^|[;&|\n(])\s*git status\s+(?:-s\b|--short\b|--porcelain\b)/.test(command);
+  const list = /(?:^|[;&|\n(])\s*(?:find|fd|ls|git ls-files|rg --files)\s/.test(command);
+  if (!(search || status || list) || text.includes("\0")) return text;
+  const lines = text.split("\n");
+  const out = [];
+  let prefix = "",
+    label = "",
+    start = 0;
+  function flush(end) {
+    const count = end - start;
+    if (count === 0) return;
+    const header = "[" + label + " ×" + count + "] " + prefix;
+    if (prefix && count >= 3 && (count - 1) * prefix.length > 48) {
+      out.push(header);
+      for (let i = start; i < end; i++) out.push(lines[i].slice(prefix.length));
+    } else {
+      for (let i = start; i < end; i++) out.push(lines[i]);
+    }
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const match = search && /^([^:\r\n]{2,512}):\d+:/.exec(line);
+    let next = "",
+      kind = "";
+    if (match && /[/.]/.test(match[1])) {
+      next = match[1] + ":";
+      kind = "文件前缀";
+    } else if ((list || status) && /^(?:[ MADRCU?!]{2} )?[\w./@+-]+\/[\w.@+-]+$/.test(line)) {
+      next = line.slice(0, line.lastIndexOf("/") + 1);
+      kind = "路径前缀";
+    }
+    if (next !== prefix || kind !== label) {
+      flush(i);
+      start = i;
+      prefix = next;
+      label = kind;
+    }
+  }
+  flush(lines.length);
+  return out.join("\n");
+}
+
 export function compress(block, options, id) {
   const { tool, text, command = "" } = block;
   if (block.isError || text.length < 512 || options.analyze) return text;
@@ -62,6 +107,8 @@ export function compress(block, options, id) {
     if (prefix) kept.push("[通过记录结束]");
     output = kept.join("\n");
   }
+  if (options.paths !== false && tool === "bash" && !compactedJson && typeof command === "string")
+    output = groupPaths(output, command);
   if (options.large && tool === "web_search" && output.length > 12000) {
     const sections = output.split(/\n(?=\d+\. )/);
     if (sections.length > 1)
@@ -125,6 +172,9 @@ export function register(on, $) {
     const stats = $.storage.get(scope, "stats").value ?? { days: {} };
     const date = new Date().toISOString().slice(0, 10);
     const day = (stats.days[date] ??= {});
+    // Only point backwards to literal text still present in this request.
+    // Never use a compressed block as an anchor, even after history compaction.
+    const originals = new Map();
     for (const [i, block] of blocks.entries()) {
       if (i in result) continue;
       const { tool, text } = block;
@@ -147,7 +197,37 @@ export function register(on, $) {
       if (n >= 8192) row.large++;
       if (n < 512 || n > 512 * 1024 || block.isError || options.analyze) continue;
       const id = block.timestamp.toString(36) + "-" + digest(block.callId + "\n" + text);
-      const output = compress(block, options, id);
+      let output = compress(block, options, id);
+      if (
+        options.dedupe !== false &&
+        output === text &&
+        ["read", "bash", "list_threads", "list_collaborations"].includes(tool)
+      ) {
+        const previous = originals.get(text);
+        // read also serves saver:// recovery pages. Always leave them visible.
+        // Do not point past a competing version with the same visible excerpt.
+        const excerpt = text.slice(0, 48);
+        if (
+          tool !== "read" &&
+          previous !== undefined &&
+          i - previous <= 48 &&
+          !blocks.slice(previous + 1, i).some((b) => b.text !== text && b.text.startsWith(excerpt))
+        ) {
+          const anchor = blocks[previous];
+          const note =
+            "[本次文本与前 " +
+            (i - previous) +
+            " 个工具文本块处的 " +
+            anchor.tool +
+            " 结果逐字相同；开头 " +
+            JSON.stringify(excerpt) +
+            '。直接使用上文完整结果。仅找不到时 read(path="saver://' +
+            id +
+            '/0")]';
+          if (bytes(note) + 256 < n) output = note;
+        }
+        if (output === text) originals.set(text, i);
+      }
       if (output === text) continue;
       const ref = key(scope) + id;
       if (cache.has(ref) && cache.get(ref) !== text) continue;

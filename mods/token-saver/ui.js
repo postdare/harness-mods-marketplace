@@ -126,6 +126,8 @@ export default function createMod({ React, storage }) {
         ["analyze", "仅分析", false],
         ["build", "精简通过记录前缀", true],
         ["repeat", "连续重复日志", true],
+        ["paths", "合并重复文件与目录前缀", true],
+        ["dedupe", "引用完全相同的工具输出", true],
         ["json", "JSON 空白精简", true],
         ["large", "折叠长搜索结果", false],
       ].map(([key, label, def]) =>

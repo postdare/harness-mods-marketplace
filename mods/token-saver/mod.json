@@ -1,7 +1,7 @@
 {
   "id": "postdare/token-saver",
   "name": "Token Saver",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "精简模型读取的工具输出，保留历史原文，按项目统计压缩效果。",
   "bridge": "mod.mjs",
   "ui": "ui.js",

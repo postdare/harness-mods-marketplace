@@ -43,6 +43,15 @@ test("Token Saver 窄面板显示与策略切换", async (t) => {
   page.setDefaultTimeout(3000);
   await page.addScriptTag({ content: bundle.output[0].code });
   await page.getByText("50.0%").waitFor();
+  const dedupe = page.getByLabel("引用完全相同的工具输出");
+  assert.ok(await dedupe.isChecked());
+  await dedupe.uncheck();
+  assert.ok(!(await dedupe.isChecked()));
+  const paths = page.getByLabel("合并重复文件与目录前缀");
+  assert.ok(await paths.isChecked());
+  await paths.uncheck();
+  assert.ok(!(await paths.isChecked()));
+  assert.ok(!(await page.getByLabel("折叠长搜索结果").isChecked()));
   await page.getByLabel("仅分析").check();
   assert.ok(await page.getByLabel("连续重复日志").isDisabled());
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
