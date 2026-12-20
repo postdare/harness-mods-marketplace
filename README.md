@@ -38,6 +38,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 
 | 目录 | Mod ID | 类型 | 风险 | 说明 |
 |---|---|---|---|---|
+| [`mods/answer`](mods/answer) | `postdare/answer` | Bridge | **高**（`model.complete`、`threads.write`、`ask`） | `/postdare/answer:answer` 抽取上一条助手回复中的问题，逐条作答后发回会话。 |
 | [`mods/todo`](mods/todo) | `postdare/todo` | Bridge + UI | 中 | ⌘K「待办」分类内查看、新建、完成和恢复待办，模型可按需只读查询当前项目的清单。 |
 | [`mods/token-saver`](mods/token-saver) | `postdare/token-saver` | Bridge + UI | 中 | 精简请求中的工具文本，保留历史原文，资源面板显示压缩统计与策略。需要支持 tool.context 的 Harness。 |
 | [`mods/context-usage`](mods/context-usage) | `postdare/context-usage` | UI | 低 | 输入框右下角的上下文用量**纯圆环**触发器：hover / 键盘 focus 打开面板（点击也可打开），展示 System/Tools/Messages 三段堆叠条与明细、Total/上限（k 单位）；超过 85% 变红；harness token 样式融入；支持 thread 与 orchestrator（project 作用域也映射编排器端点）作用域 |

@@ -1,0 +1,22 @@
+{
+  "id": "postdare/answer",
+  "name": "集中作答",
+  "version": "1.0.0",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "command.invoke",
+    "session.read",
+    "model.complete",
+    "ask",
+    "threads.write",
+    "ui.toast"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "answer",
+        "description": "抽取上一条助手回复中的问题，集中作答后发回会话"
+      }
+    ]
+  }
+}
