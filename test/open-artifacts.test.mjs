@@ -134,6 +134,41 @@ test("作品仅绑定一次，忽略列表输出，不展示已关闭线程和�
   );
 });
 
+test("orchestrator scope（无 issueId）触发 command.invoke 不抛异常、无 unhandled rejection", async () => {
+  const { hooks } = fixture();
+  const unhandled = [];
+  const listener = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", listener);
+  try {
+    const orchestScope = { projectId: "atlas", kind: "orchestrator", conversationId: "orchestrator" };
+    // The resource panel sends commands without issueId; the mod must not throw
+    // (a null session from sessionOf) or leak an unhandled rejection.
+    const result = await hooks["command.invoke"]({
+      scope: orchestScope,
+      modId: "postdare/open-artifacts-bridge",
+      commandId: "cards",
+      callId: "call-1",
+    });
+    await flush();
+    assert.equal(result.handled, true);
+    assert.ok(result.output && Array.isArray(result.output.items));
+    assert.deepEqual(unhandled, [], "无 unhandled rejection");
+    // The with-issueId path is unchanged and still resolves.
+    const threadResult = await hooks["command.invoke"]({
+      scope,
+      modId: "postdare/open-artifacts-bridge",
+      commandId: "cards",
+      callId: "call-2",
+    });
+    await flush();
+    assert.equal(threadResult.handled, true);
+    assert.ok(Array.isArray(threadResult.output.items));
+    assert.deepEqual(unhandled, [], "有 issueId 路径同样无 unhandled rejection");
+  } finally {
+    process.off("unhandledRejection", listener);
+  }
+});
+
 test("未绑定和不明确的批注留存待处理，不阻塞后续请求或转给最近线程", async () => {
   const { hooks, data, received } = fixture();
   data.set("lastScope", scope);

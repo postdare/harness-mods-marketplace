@@ -191,7 +191,7 @@ export function register(on, $) {
 
   async function attach(scope) {
     const s = sessionOf(scope);
-    if (s.attached) return;
+    if (!s || s.attached) return;
     // The daemon takes the session's inbox and hands it to the caller at attach;
     // ignoring it would drop messages queued while the session was offline.
     const result = await sessionApi(scope, "session.attach", {
@@ -238,13 +238,15 @@ export function register(on, $) {
 
   async function detach(scope) {
     const s = sessionOf(scope);
-    if (!s.attached) return;
+    if (!s || !s.attached) return;
     s.attached = false;
     try { await sessionApi(scope, "session.detach"); } catch { /* already gone */ }
   }
 
   async function reportStatus(scope, running) {
     const s = sessionOf(scope);
+    // An orchestrator/panel scope has no thread session; nothing to report.
+    if (!s) return;
     s.running = running;
     if (!s.attached) return;
     try { await sessionApi(scope, "session.status", { status: running ? "running" : "idle" }); } catch { /* poll loop reconnects */ }
@@ -252,6 +254,9 @@ export function register(on, $) {
 
   async function ensureOnline(scope) {
     const s = sessionOf(scope);
+    // An orchestrator/panel scope has no thread session (no issueId); there is
+    // nothing to register as online and no error should be raised.
+    if (!s) return;
     if (s.attached) return;
     try {
       await attach(scope);
