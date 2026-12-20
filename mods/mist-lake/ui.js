@@ -1,3 +1,21 @@
+function readTheme(fallback) {
+  const mode = globalThis.document?.documentElement?.dataset?.mode;
+  return mode === 'dark' || mode === 'light' ? mode : fallback;
+}
+
+function watchTheme(fallback, onChange) {
+  const documentElement = globalThis.document?.documentElement;
+  const Observer = globalThis.MutationObserver;
+  const sync = () => onChange(readTheme(fallback));
+  sync();
+  if (!documentElement || typeof Observer !== 'function') return () => {};
+  const observer = new Observer(sync);
+  observer.observe(documentElement, { attributes: true, attributeFilter: ['data-mode'] });
+  return () => observer.disconnect();
+}
+
+export { readTheme, watchTheme };
+
 const css = `
 .mist-lake { position:absolute; inset:0; pointer-events:none }
 .mist-lake::after { content:'';position:absolute;inset:45% -12% 23%;background:radial-gradient(ellipse 60% 19% at 45% 55%,var(--lake-mist),transparent) }
@@ -74,15 +92,20 @@ export default function createMod({React}) {
     React.useLayoutEffect(()=>{
       const canvas=ref.current;
       if(!canvas) return;
+      let activeTheme = readTheme(theme);
       const repaint=()=>{
-        const dark=theme==='dark';
+        const dark=activeTheme==='dark';
         canvas.parentElement.style.setProperty('--lake-mist',dark?'#90bbee22':'#ffffffbe');
         draw(canvas,dark);
       };
+      const stopWatching = watchTheme(theme, nextTheme => {
+        activeTheme = nextTheme;
+        repaint();
+      });
       const size=new ResizeObserver(repaint);
       size.observe(canvas);
       repaint();
-      return ()=>size.disconnect();
+      return ()=>{ stopWatching(); size.disconnect(); };
     },[theme,visible]);
     if(!visible) return null;
     return React.createElement('div',{className:'mist-lake'},

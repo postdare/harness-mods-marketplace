@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import createMod from '../ui.js';
+import createMod, { readTheme, watchTheme } from '../ui.js';
 
 // Fake React: createElement builds a plain element tree; hooks are no-ops so
 // the repaint/size work in the real effect never runs here. We only assert the
@@ -34,6 +34,35 @@ test('visible view renders a mist-lake div with style and canvas', () => {
     // The declared CSS keeps the root non-interactive.
     const style = scene.children.find((child) => child.type === 'style');
     assert.match(style.children[0], /pointer-events\s*:\s*none/);
+  }
+});
+
+test('theme watcher follows document data-mode changes and falls back to the prop', () => {
+  const originalDocument = globalThis.document;
+  const originalObserver = globalThis.MutationObserver;
+  const root = { dataset: {} };
+  let callback;
+  let disconnected = false;
+  globalThis.document = { documentElement: root };
+  globalThis.MutationObserver = class {
+    constructor(fn) { callback = fn; }
+    observe() {}
+    disconnect() { disconnected = true; }
+  };
+  try {
+    assert.equal(readTheme('dark'), 'dark');
+    const seen = [];
+    const stop = watchTheme('dark', theme => seen.push(theme));
+    root.dataset.mode = 'dark';
+    callback();
+    root.dataset.mode = 'light';
+    callback();
+    assert.deepEqual(seen, ['dark', 'dark', 'light']);
+    stop();
+    assert.equal(disconnected, true);
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.MutationObserver = originalObserver;
   }
 });
 

@@ -1,3 +1,21 @@
+function readTheme(fallback) {
+  const mode = globalThis.document?.documentElement?.dataset?.mode;
+  return mode === 'dark' || mode === 'light' ? mode : fallback;
+}
+
+function watchTheme(fallback, onChange) {
+  const documentElement = globalThis.document?.documentElement;
+  const Observer = globalThis.MutationObserver;
+  const sync = () => onChange(readTheme(fallback));
+  sync();
+  if (!documentElement || typeof Observer !== 'function') return () => {};
+  const observer = new Observer(sync);
+  observer.observe(documentElement, { attributes: true, attributeFilter: ['data-mode'] });
+  return () => observer.disconnect();
+}
+
+export { readTheme, watchTheme };
+
 // The ambient slot owns this stylesheet: removing the view restores host colors.
 const css = `
 @media not (forced-colors: active) {
@@ -5,6 +23,8 @@ const css = `
     --surface-0: #FFFFFF;
     --surface-1: #FFFFFF;
     --claude-sidebar: #EBEAEA;
+    --claude-sidebar-top: #DFEBF0;
+    --claude-sidebar-wash: linear-gradient(180deg, #DFEBF0 0%, #EBEAEA 42%);
     --surface-2: #FFFFFF;
     --surface-3: #F2F2F2;
     --surface-popover: #FFFFFF;
@@ -31,6 +51,8 @@ const css = `
     --surface-0: #262624;
     --surface-1: #262624;
     --claude-sidebar: #1F1E1D;
+    --claude-sidebar-top: #1F1E1D;
+    --claude-sidebar-wash: none;
     --surface-2: #30302E;
     --surface-3: #3A3936;
     --surface-popover: #30302E;
@@ -58,6 +80,18 @@ const css = `
     background-color: var(--claude-sidebar) !important;
     backdrop-filter: none !important;
   }
+  .workspace-grid > aside.bg-surface-1 {
+    background-image: var(--claude-sidebar-wash) !important;
+  }
+  #workspace > header.workspace-topbar > span.bg-surface-1 {
+    background-color: var(--claude-sidebar-top) !important;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .workspace-grid > aside.bg-surface-1 { background-image: none !important; }
+    #workspace > header.workspace-topbar > span.bg-surface-1 {
+      background-color: var(--claude-sidebar) !important;
+    }
+  }
   #resource-pane:not([data-wide="true"]) {
     background-color: var(--surface-0) !important;
     backdrop-filter: none !important;
@@ -66,17 +100,19 @@ const css = `
     background-color: var(--surface-2);
     backdrop-filter: none;
   }
-  .claude-tone { position: absolute; inset: 0; pointer-events: none; }
-  .claude-tone[data-theme="light"] { background: #FFFFFF; }
-  .claude-tone[data-theme="dark"] { background: #262624; }
+  .claude-tone { position: absolute; inset: 0; pointer-events: none; background: var(--surface-0); }
 }
 `;
 
 export default function createMod({ React }) {
   function ClaudeTone({ theme, visible }) {
+    const rootRef = React.useRef(null);
     if (!visible) return null;
+    React.useLayoutEffect(() => watchTheme(theme, nextTheme => {
+      if (rootRef.current) rootRef.current.dataset.theme = nextTheme;
+    }), [theme, visible]);
     return React.createElement('div',
-      { className: 'claude-tone', 'data-theme': theme === 'dark' ? 'dark' : 'light' },
+      { ref: rootRef, className: 'claude-tone', 'data-theme': readTheme(theme) },
       React.createElement('style', null, css));
   }
   return { 'overlay.ambient': ClaudeTone };
