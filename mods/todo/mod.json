@@ -1,0 +1,20 @@
+{
+  "id": "postdare/todo",
+  "name": "Todo 待办",
+  "version": "1.1.0",
+  "ui": "ui.js",
+  "bridge": "mod.mjs",
+  "permissions": [
+    "storage",
+    "tools",
+    "ask"
+  ],
+  "contributes": {
+    "command.palette.tab": [
+      {
+        "id": "todos",
+        "label": "待办"
+      }
+    ]
+  }
+}
