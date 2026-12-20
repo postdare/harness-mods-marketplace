@@ -1,8 +1,8 @@
 {
   "id": "postdare/changes-bar",
   "name": "变更条",
-  "description": "复刻 Cursor 的输入框上方变更条：显示未提交变更的文件数与增删行数，左侧点击打开宿主变更面板看 diff，右侧 Review 按钮创建独立评审线程并发送评审提示词。",
-  "version": "1.0.0",
+  "description": "复刻 Cursor 的变更条，挂在每条助手消息结尾：显示该回合净增的未提交文件数与增删行数，左侧点击打开宿主变更面板看 diff，右侧 Review 按钮创建独立评审线程并发送评审提示词（仅线程作用域可用）。",
+  "version": "1.1.0",
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
@@ -10,11 +10,15 @@
     "command.invoke",
     "session.write",
     "threads.write",
-    "ui.toast"
+    "ui.toast",
+    "storage",
+    "turn.start",
+    "turn.settled",
+    "turn.failed"
   ],
   "contributes": {
-    "composer.status": [
-      { "id": "changes-bar", "align": "start", "order": 50 }
+    "chat.message.footer": [
+      { "id": "changes-bar" }
     ],
     "commands": [
       { "id": "review", "description": "创建独立评审线程并发送当前未提交变更的评审提示词" }

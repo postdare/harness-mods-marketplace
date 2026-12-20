@@ -47,7 +47,7 @@ harness mods install postdare/harness-mods-marketplace#mods/<目录名>
 | [`mods/verify-before-stop`](mods/verify-before-stop) | `postdare/verify-before-stop` | Bridge | 低 | 回合结束前强制验证的门禁 |
 | [`mods/swarm-board`](mods/swarm-board) | `postdare/swarm-board` | Bridge + UI | 低 | 顶栏按钮 + 依赖图看板，只读观测：侧录 workflow 工具返回成镜像，点开看成员依赖、状态着色与流动、等待验收关卡 |
 | [`mods/git-capsule`](mods/git-capsule) | `postdare/git-capsule` | UI | 低（`workspace.git`） | 输入框上方的仓库、分支与增删行数胶囊 |
-| [`mods/changes-bar`](mods/changes-bar) | `postdare/changes-bar` | Bridge + UI | **高**（`session.write`、`threads.write`、`command.invoke`） | 复刻 Cursor 的输入框上方变更条：显示未提交变更文件数与增删行数，左侧点开 uncommitted diff，右侧 Review 创建独立评审线程并发送评审提示词 |
+| [`mods/changes-bar`](mods/changes-bar) | `postdare/changes-bar` | Bridge + UI | **高**（`session.write`、`threads.write`、`command.invoke`） | 复刻 Cursor 的变更条，挂在每条助手消息结尾：显示该回合净增的未提交文件数与增删行数，左侧点开 uncommitted diff，右侧 Review 创建独立评审线程并发送评审提示词（仅线程作用域） |
 | [`mods/advisor`](mods/advisor) | `postdare/advisor` | Bridge + UI | **高**（`session.write`、`model.complete`、`workspace.read`） | 本地重复调用提醒，可开启第二模型复核 |
 | [`mods/open-artifacts-bridge`](mods/open-artifacts-bridge) | `postdare/open-artifacts-bridge` | Bridge + UI | **高**（`process`、`network`） | 作品卡片、右侧实时预览与批注回传 |
 | [`mods/dev-services`](mods/dev-services) | `postdare/dev-services` | Bridge + UI | **高**（`process`） | 预览 npm 脚本，执行一次或启动常驻服务 |
