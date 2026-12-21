@@ -120,15 +120,15 @@ test("Footer：completed 且有增量时渲染条，显示文件数与增删行�
   const { render } = makeModAndRenderer({ files: 2, additions: 12, deletions: 5 });
   const bar = render(threadProps);
   assert.ok(bar, "应有条");
-  assert.ok(textOf(bar).includes("2 files changed"));
+  assert.ok(textOf(bar).includes("已编辑 2 个文件"));
   assert.ok(textOf(bar).includes("+12"));
   assert.ok(textOf(bar).includes("−5"));
-  assert.ok(textOf(bar).includes("Review"));
+  assert.ok(textOf(bar).includes("查看变更"));
 });
 
 test("Footer：单个文件用单数文案", () => {
   const { render } = makeModAndRenderer({ files: 1, additions: 1, deletions: 0 });
-  assert.ok(textOf(render(threadProps)).includes("1 file changed"));
+  assert.ok(textOf(render(threadProps)).includes("已编辑 1 个文件"));
 });
 
 test("Footer：running/queued/waiting/cancelled 不渲染", () => {
@@ -147,25 +147,25 @@ test("Footer：点击左侧调用 host.openResource 打开 uncommitted 变更面
   const calls = [];
   const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
   const bar = render({ ...threadProps, host: { openResource: (k, o) => calls.push([k, o]) } });
-  const left = buttons(bar).find((b) => textOf(b).includes("changed"));
+  const left = buttons(bar).find((b) => textOf(b).includes("已编辑"));
   assert.ok(left, "应有左侧按钮");
   left.props.onClick();
   assert.deepEqual(calls, [["changes", { mode: "uncommitted" }]]);
 });
 
-test("Footer：Review 打开未提交 diff", () => {
+test("Footer：查看变更打开未提交 diff", () => {
   const calls = [];
   const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
   const bar = render({ ...threadProps, host: { openResource: (k, o) => calls.push([k, o]) } });
-  const review = buttons(bar).find((b) => textOf(b).includes("Review"));
+  const review = buttons(bar).find((b) => textOf(b).includes("查看变更"));
   review.props.onClick();
   assert.deepEqual(calls, [["changes", { mode: "uncommitted" }]]);
 });
 
-test("Footer：orchestrator 作用域也显示 Review diff 入口", () => {
+test("Footer：orchestrator 作用域也显示查看变更 diff 入口", () => {
   const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
   const bar = render({ ...threadProps, conversationId: "orchestrator:prj_x" });
-  assert.ok(buttons(bar).some((b) => textOf(b).includes("Review")));
+  assert.ok(buttons(bar).some((b) => textOf(b).includes("查看变更")));
 });
 
 test("Footer：只使用宿主 token，无硬编码颜色", () => {

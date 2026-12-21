@@ -2,7 +2,7 @@
 // Review 与摘要入口都打开宿主的未提交 diff。摘要默认收起，点击箭头可展开详情。
 
 function pluralFiles(count) {
-  return `${count} ${count === 1 ? "file" : "files"} changed`;
+  return `已编辑 ${count} 个文件`;
 }
 
 export default function createMod({ React, storage }) {
@@ -41,8 +41,8 @@ export default function createMod({ React, storage }) {
         h("button", { type: "button", style: styles.summary, onClick: openDiff, title: "打开未提交变更 diff" },
           h("span", null, pluralFiles(view.files)), h("span", { style: styles.add }, `+${additions}`), h("span", { style: styles.del }, `−${deletions}`)),
         h("button", { type: "button", style: { ...styles.summary, padding: "0 2px" }, onClick: () => setExpanded((v) => !v), "aria-expanded": expanded, title: expanded ? "收起变更详情" : "展开变更详情" }, h("span", { style: styles.chevron, "aria-hidden": true }, expanded ? "⌄" : "›")),
-        h("button", { type: "button", style: styles.review, onClick: openDiff, title: "打开未提交变更 diff" }, "▣", "Review")),
-      expanded && h("div", { style: styles.details }, files.length > 0 ? files.map((file, index) => h("div", { key: index, style: styles.file }, h("span", null, file.path || file.name || "未命名文件"), h("span", null, `+${file.additions ?? 0} −${file.deletions ?? 0}`))) : h("div", { style: styles.stats }, `${view.files} 个文件，+${additions} −${deletions}。点击 Review 查看完整 diff。`)));
+        h("button", { type: "button", style: styles.review, onClick: openDiff, title: "打开未提交变更 diff" }, "查看变更")),
+      expanded && h("div", { style: styles.details }, files.length > 0 ? files.map((file, index) => h("div", { key: index, style: styles.file }, h("span", null, file.path || file.name || "未命名文件"), h("span", null, `+${file.additions ?? 0} −${file.deletions ?? 0}`))) : h("div", { style: styles.stats }, `${view.files} 个文件，+${additions} −${deletions}。点击“查看变更”打开完整 diff。`)));
   }
   return { messageFooterViews: { "changes-bar": Footer } };
 }
