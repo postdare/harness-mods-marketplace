@@ -5,8 +5,7 @@
 //     （$.workspace.gitSummary，含未跟踪），`turn.settled` / `turn.failed` 再取一次
 //     算差，把显示模型按 turnId 写入 $.storage（键 `turn:<turnId>`）。增量全 0 或
 //     没有基线就不写（footer 不显示）。
-//  2. 处理 `review` 命令：从当前线程分叉独立评审线程并发送评审提示词。
-//
+////
 // 口径与限制（README 有详述）：增量 = 回合起止的**净聚合差**（dirtyFiles /
 // additions / deletions 的差）。只在该回合净新增了未提交文件（delta.dirtyFiles > 0）
 // 或净增删了行（delta.additions > 0 或 delta.deletions > 0）时显示；「N file
