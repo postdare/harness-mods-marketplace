@@ -131,7 +131,12 @@ export function register(on, $) {
         const currentFiles = await snapshotFiles(event.scope);
         const delta = computeTurnDelta(baseline, current);
         if (delta) {
-          const record = { ...delta, fileDetails: deltaFiles(fileBaselines.get(turnId) ?? new Map(), currentFiles), at: Date.now() };
+          const record = {
+            ...delta,
+            worktree: current?.worktree ?? baseline.worktree ?? null,
+            fileDetails: deltaFiles(fileBaselines.get(turnId) ?? new Map(), currentFiles),
+            at: Date.now(),
+          };
           try {
             $.storage.set(event.scope, `turn:${turnId}`, record);
             pruneTurnDeltas(event.scope);

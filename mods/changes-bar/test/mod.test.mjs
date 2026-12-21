@@ -38,7 +38,7 @@ function makeModAndRenderer(record, { invokeCommand = () => {} } = {}) {
   let effectFns = [];
   let props = {};
   function useState(initial) {
-    const i = idx;
+    const i = idx++;
     if (!(i in store)) store[i] = { value: initial };
     const setter = (next) => {
       const v = typeof next === "function" ? next(store[i].value) : next;
@@ -126,9 +126,9 @@ test("Footer：completed 且有增量时渲染条，显示文件数与增删行�
   assert.ok(textOf(bar).includes("查看变更"));
 });
 
-test("Footer：单个文件用单数文案", () => {
-  const { render } = makeModAndRenderer({ files: 1, additions: 1, deletions: 0 });
-  assert.ok(textOf(render(threadProps)).includes("已编辑 1 个文件"));
+test("Footer：有文件明细时按明细计数", () => {
+  const { render } = makeModAndRenderer({ files: 1, additions: 1, deletions: 0, fileDetails: [{ path: "a.ts", additions: 1, deletions: 0 }, { path: "b.ts", additions: 0, deletions: 0 }] });
+  assert.ok(textOf(render(threadProps)).includes("已编辑 2 个文件"));
 });
 
 test("Footer：running/queued/waiting/cancelled 不渲染", () => {
@@ -143,14 +143,15 @@ test("Footer：无增量（storage 无记录）不渲染", () => {
   assert.equal(render(threadProps), null);
 });
 
-test("Footer：点击左侧调用 host.openResource 打开 uncommitted 变更面板", () => {
-  const calls = [];
-  const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
-  const bar = render({ ...threadProps, host: { openResource: (k, o) => calls.push([k, o]) } });
-  const left = buttons(bar).find((b) => textOf(b).includes("已编辑"));
-  assert.ok(left, "应有左侧按钮");
-  left.props.onClick();
-  assert.deepEqual(calls, [["changes", { mode: "uncommitted" }]]);
+test("Footer：点击头部标题收起与展开文件列表", () => {
+  const mod = makeModAndRenderer({ files: 1, additions: 2, deletions: 2, fileDetails: [{ path: "src/a.ts", additions: 2, deletions: 2 }] });
+  const bar = mod.render(threadProps);
+  assert.match(textOf(bar), /a\.ts/);
+  const toggle = buttons(bar).find((b) => textOf(b).includes("已编辑"));
+  assert.equal(toggle.props["aria-expanded"], true);
+  toggle.props.onClick();
+  assert.doesNotMatch(textOf(mod.node), /a\.ts/);
+  assert.equal(buttons(mod.node).find((b) => textOf(b).includes("已编辑")).props["aria-expanded"], false);
 });
 
 test("Footer：查看变更打开未提交 diff", () => {
@@ -177,8 +178,8 @@ test("Footer：只使用宿主 token，无硬编码颜色", () => {
   assert.match(flat, /var\(--text-primary\)/);
 });
 
-test("Footer：展开态展示文件列表与红绿增删", () => {
-  const { render } = makeModAndRenderer({ files: 2, additions: 2, deletions: 2, fileDetails: [
+test("Footer：展开态展示文件列表、目录路径与红绿增删", () => {
+  const { render } = makeModAndRenderer({ files: 2, additions: 2, deletions: 2, worktree: "/Users/kim/Postdare/harness", fileDetails: [
     { path: "index.css", additions: 1, deletions: 1 },
     { path: "threads/ThreadPanel.tsx", additions: 1, deletions: 1 },
   ] });
@@ -187,4 +188,18 @@ test("Footer：展开态展示文件列表与红绿增删", () => {
   assert.match(textOf(bar), /ThreadPanel\.tsx/);
   assert.match(textOf(bar), /\+1/);
   assert.match(textOf(bar), /−1/);
+  assert.match(textOf(bar), /threads\/ThreadPanel\.tsx/);
+  assert.doesNotMatch(textOf(bar), /\/Users\/kim/, "行内显示相对路径");
+  assert.match(JSON.stringify(bar), /\/Users\/kim\/Postdare\/harness\/threads\/ThreadPanel\.tsx/, "悬停提示绝对路径");
+  assert.equal(buttons(bar).find((b) => textOf(b).includes("查看变更")).props.title, "打开未提交变更 diff");
+});
+
+test("Footer：文件过多时折叠其余文件", () => {
+  const fileDetails = Array.from({ length: 11 }, (_, i) => ({ path: `src/f${i}.ts`, additions: 1, deletions: 0 }));
+  const mod = makeModAndRenderer({ files: 11, additions: 11, deletions: 0, fileDetails });
+  const bar = mod.render(threadProps);
+  assert.doesNotMatch(textOf(bar), /f8\.ts/);
+  const more = buttons(bar).find((b) => textOf(b).includes("显示其余 3 个文件"));
+  more.props.onClick();
+  assert.match(textOf(mod.node), /f10\.ts/);
 });

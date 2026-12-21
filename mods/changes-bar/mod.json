@@ -1,16 +1,13 @@
 {
   "id": "postdare/changes-bar",
   "name": "变更条",
-  "description": "复刻 Cursor 的变更条，挂在每条助手消息结尾：显示该回合净增的未提交文件数与增删行数，摘要与 Review 按钮打开宿主变更面板看 diff。",
-  "version": "1.1.0",
+  "description": "挂在每条助手消息结尾的变更卡片：显示该回合净增的已编辑文件数与增删行数，逐行列出文件路径与增删，并提供「查看变更」打开宿主变更面板看 diff。",
+  "version": "1.2.0",
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
-    "workspace.git",
+    "workspace",
     "storage",
-    "turn.start",
-    "turn.settled",
-    "turn.failed",
     "process"
   ],
   "contributes": {
