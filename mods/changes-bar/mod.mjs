@@ -28,11 +28,42 @@ export function computeTurnDelta(baseline, current) {
 /** 存储里最多保留的回合增量条数；超过后按写入时间淘汰最旧。 */
 const TURN_DELTA_MAX = 96;
 
+function parseNumstat(output) {
+  const files = new Map();
+  const fields = String(output ?? "").split("\0");
+  for (const field of fields) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(field);
+    if (!match) continue;
+    const path = match[3];
+    files.set(path, { path, additions: Number(match[1]) || 0, deletions: Number(match[2]) || 0 });
+  }
+  return files;
+}
+
+function parseStatusPaths(output) {
+  return String(output ?? "").split("\0").filter(Boolean).map((entry) => entry.slice(3)).filter(Boolean);
+}
+
+function deltaFiles(baseline, current) {
+  const paths = new Set([...baseline.keys(), ...current.keys()]);
+  const result = [];
+  for (const path of paths) {
+    const before = baseline.get(path) ?? { additions: 0, deletions: 0 };
+    const after = current.get(path) ?? { additions: 0, deletions: 0 };
+    const additions = Math.max(0, after.additions - before.additions);
+    const deletions = Math.max(0, after.deletions - before.deletions);
+    if (additions || deletions || !baseline.has(path)) result.push({ path, additions, deletions });
+  }
+  return result.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+
 
 export function register(on, $) {
   // 回合基线：turnId -> 回合开始时的 git 摘要。只在首次 turn.start 记录（多 run 的
   // 回合不重设基线）；上限封顶，避免长期会话内存无限增长。
   const baselines = new Map();
+  const fileBaselines = new Map();
   const MAX_BASELINES = 256;
 
   const snapshot = async (scope) => {
@@ -43,9 +74,29 @@ export function register(on, $) {
     }
   };
 
-  const recordBaseline = (turnId, summary) => {
+  const snapshotFiles = async (scope) => {
+    try {
+      const status = await $.process.exec(scope, "git", ["status", "--porcelain=v1", "-z"]);
+      const diff = await $.process.exec(scope, "git", ["diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "HEAD", "--"]);
+      const files = parseNumstat(diff.stdout);
+      for (const path of parseStatusPaths(status.stdout)) {
+        if (files.has(path)) continue;
+        const untracked = await $.process.exec(scope, "git", ["diff", "--no-index", "--numstat", "/dev/null", path]);
+        const parsed = parseNumstat(untracked.stdout);
+        const detail = parsed.get(path) ?? [...parsed.values()][0];
+        if (detail) files.set(path, detail);
+        else files.set(path, { path, additions: 0, deletions: 0 });
+      }
+      return files;
+    } catch {
+      return new Map();
+    }
+  };
+
+  const recordBaseline = (turnId, summary, files) => {
     if (!turnId || baselines.has(turnId)) return;
     baselines.set(turnId, summary ?? null);
+    fileBaselines.set(turnId, files ?? new Map());
     if (baselines.size > MAX_BASELINES) {
       const oldest = baselines.keys().next().value;
       if (oldest !== undefined) baselines.delete(oldest);
@@ -77,9 +128,10 @@ export function register(on, $) {
       const baseline = baselines.get(turnId);
       if (baseline && baseline.vcs === "git") {
         const current = await snapshot(event.scope);
+        const currentFiles = await snapshotFiles(event.scope);
         const delta = computeTurnDelta(baseline, current);
         if (delta) {
-          const record = { ...delta, at: Date.now() };
+          const record = { ...delta, fileDetails: deltaFiles(fileBaselines.get(turnId) ?? new Map(), currentFiles), at: Date.now() };
           try {
             $.storage.set(event.scope, `turn:${turnId}`, record);
             pruneTurnDeltas(event.scope);
@@ -94,7 +146,8 @@ export function register(on, $) {
     const turnId = event && event.turnId;
     if (turnId) {
       const summary = await snapshot(event.scope);
-      recordBaseline(turnId, summary);
+      const files = await snapshotFiles(event.scope);
+      recordBaseline(turnId, summary, files);
     }
     return next();
   });

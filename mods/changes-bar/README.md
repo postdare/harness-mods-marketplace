@@ -14,8 +14,9 @@
 
 | 权限 | 用途 |
 |---|---|
-| `workspace.git` | Bridge 读取回合起止的变更统计（`$.workspace.gitSummary`） |
-| `storage` | Bridge 把回合增量按 `turn:<turnId>` 写入 `$.storage`；浏览器侧订阅读取 |
+| `workspace.git` | Bridge 读取回合起止的 Git 概览 |
+| `process` | Bridge 在当前工作区内执行受控 Git 状态与 numstat 快照 |
+| `storage` | Bridge 把回合增量和文件明细按 `turn:<turnId>` 写入 `$.storage`；浏览器侧订阅读取 |
 | `turn.start` / `turn.settled` / `turn.failed` | Bridge 监听回合事件，计算增量 |
 
 ## 扩展点
@@ -35,7 +36,7 @@
   footer 不显示。
 - **「N file changed」** 取 `delta.dirtyFiles`；当仅行数净增删而未新增文件时按**至少 1
   个文件**近似。`+X` / `−Y` 为回合起止增删行数净差（各 clamp 到非负）。
-- 数据来源是 `storage.subscribe("turn:"+turnId, …)`：Bridge 按回合写入、页脚订阅读取。
+- 数据来源是 `storage.subscribe("turn:"+turnId, …)`：Bridge 按回合写入聚合统计和 `fileDetails`，页脚订阅读取。
   命名空间与 Bridge `$.storage` 一致（`ref × project`），推送只带 revision、重读仍走同一
   校验。回合未产生净变更时 Bridge 不写，页脚保持不渲染。
 

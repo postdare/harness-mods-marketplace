@@ -10,7 +10,8 @@
     "storage",
     "turn.start",
     "turn.settled",
-    "turn.failed"
+    "turn.failed",
+    "process"
   ],
   "contributes": {
     "chat.message.footer": [
