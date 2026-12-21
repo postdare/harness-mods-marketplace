@@ -17,9 +17,6 @@
 | 权限 | 用途 |
 |---|---|
 | `workspace.git` | Bridge 读取回合起止的变更统计（`$.workspace.gitSummary`） |
-| `command.invoke` | Bridge 处理 `review` 命令 |
-| `session.write` | `$.session.fork` 从当前线程分叉评审线程 |
-| `threads.write` | `$.threads.send` 向评审线程投递提示词 |
 | `storage` | Bridge 把回合增量按 `turn:<turnId>` 写入 `$.storage`；浏览器侧订阅读取 |
 | `turn.start` / `turn.settled` / `turn.failed` | Bridge 监听回合事件，计算增量 |
 

@@ -26,31 +26,9 @@ export function computeTurnDelta(baseline, current) {
   return { files, additions: Math.max(0, dAdd), deletions: Math.max(0, dDel) };
 }
 
-/**
- * 由 git 摘要构造评审提示词（纯函数，便于测试）。
- * summary 为 `$.workspace.gitSummary` 的返回（可能为 `{ vcs: null }` 或 null）。
- */
-export function buildReviewPrompt(summary, scope) {
-  const lines = [];
-  lines.push("请评审当前工作区的未提交变更。");
-  if (summary && summary.vcs === "git") {
-    const files = typeof summary.dirtyFiles === "number" ? summary.dirtyFiles : 0;
-    const additions = typeof summary.additions === "number" ? summary.additions : 0;
-    const deletions = typeof summary.deletions === "number" ? summary.deletions : 0;
-    lines.push(`变更统计：${files} 个文件，+${additions} −${deletions}（行数不含二进制、超大文件与符号链接；未跟踪文件按 Git 口径计入文件数）。`);
-    if (summary.branch) lines.push(`当前分支：${summary.branch}`);
-    if (summary.worktree) lines.push(`工作区：${summary.worktree}`);
-  }
-  lines.push("请检查代码质量、潜在缺陷、边界条件与风格问题，按严重程度（阻断/主要/次要/建议）分级输出结构化评审意见，并引用具体文件与行号。");
-  return lines.join("\n");
-}
-
 /** 存储里最多保留的回合增量条数；超过后按写入时间淘汰最旧。 */
 const TURN_DELTA_MAX = 96;
 
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export function register(on, $) {
   // 回合基线：turnId -> 回合开始时的 git 摘要。只在首次 turn.start 记录（多 run 的
@@ -125,28 +103,4 @@ export function register(on, $) {
   on("turn.settled", settleDelta);
   on("turn.failed", settleDelta);
 
-  on("command.invoke", async (event, next) => {
-    if (event.modId !== "postdare/changes-bar" || event.commandId !== "review") return next();
-    try {
-      const scope = event.scope;
-      const summary = await snapshot(scope);
-      const title = "评审未提交变更";
-      const forked = await $.session.fork(scope, { title });
-      const prompt = buildReviewPrompt(summary, scope);
-      await $.threads.send(scope, { issueId: forked.issueId, text: prompt, mode: "queue" });
-      $.ui.toast({
-        scope,
-        level: "info",
-        text: `已创建评审线程「${title}」并发送评审提示词。`,
-      });
-      return { handled: true, output: { issueId: forked.issueId } };
-    } catch (err) {
-      $.ui.toast({
-        scope: event.scope,
-        level: "error",
-        text: `发起评审失败：${errorMessage(err)}`,
-      });
-      return { handled: true, output: null };
-    }
-  });
 }

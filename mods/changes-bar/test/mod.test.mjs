@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import createMod from "../ui.js";
-import { computeTurnDelta, buildReviewPrompt } from "../mod.mjs";
+import { computeTurnDelta } from "../mod.mjs";
 
 // ---- 轻量 React：createElement 生成可遍历树；useState/useEffect 支持重渲染。 ----
 function createElement(type, props, ...children) {
@@ -153,23 +153,19 @@ test("Footer：点击左侧调用 host.openResource 打开 uncommitted 变更面
   assert.deepEqual(calls, [["changes", { mode: "uncommitted" }]]);
 });
 
-test("Footer：线程作用域点击 Review 调用 invokeCommand('review') 携带 issueId", async () => {
+test("Footer：Review 打开未提交 diff", () => {
   const calls = [];
-  const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 }, {
-    invokeCommand: (...a) => { calls.push(a); return Promise.resolve(); },
-  });
-  const bar = render(threadProps);
+  const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
+  const bar = render({ ...threadProps, host: { openResource: (k, o) => calls.push([k, o]) } });
   const review = buttons(bar).find((b) => textOf(b).includes("Review"));
-  assert.ok(review, "线程作用域应有 Review");
-  await review.props.onClick();
-  assert.deepEqual(calls, [["review", "", { issueId: "t1" }]]);
+  review.props.onClick();
+  assert.deepEqual(calls, [["changes", { mode: "uncommitted" }]]);
 });
 
-test("Footer：orchestrator 作用域不渲染 Review（fork 仅线程作用域可用）", () => {
+test("Footer：orchestrator 作用域也显示 Review diff 入口", () => {
   const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
   const bar = render({ ...threadProps, conversationId: "orchestrator:prj_x" });
-  assert.ok(bar, "变更摘要仍显示");
-  assert.ok(!buttons(bar).some((b) => textOf(b).includes("Review")), "orchestrator 作用域不应有 Review");
+  assert.ok(buttons(bar).some((b) => textOf(b).includes("Review")));
 });
 
 test("Footer：只使用宿主 token，无硬编码颜色", () => {
@@ -179,25 +175,4 @@ test("Footer：只使用宿主 token，无硬编码颜色", () => {
   assert.match(flat, /var\(--success\)/);
   assert.match(flat, /var\(--bad\)/);
   assert.match(flat, /var\(--text-primary\)/);
-});
-
-// ---- Bridge：评审提示词 ----
-test("buildReviewPrompt：包含变更统计与分支/工作区", () => {
-  const prompt = buildReviewPrompt({
-    vcs: "git", dirtyFiles: 3, additions: 42, deletions: 7, branch: "main", worktree: "/repo",
-  }, { kind: "thread" });
-  assert.match(prompt, /3 个文件/);
-  assert.match(prompt, /\+42/);
-  assert.match(prompt, /−7/);
-  assert.match(prompt, /main/);
-  assert.match(prompt, /\/repo/);
-  assert.match(prompt, /评审/);
-});
-
-test("buildReviewPrompt：无 git 摘要时仍有评审指令", () => {
-  const prompt = buildReviewPrompt(null, { kind: "thread" });
-  assert.match(prompt, /请评审当前工作区的未提交变更/);
-  assert.match(prompt, /结构化评审意见/);
-  const prompt2 = buildReviewPrompt({ vcs: null }, { kind: "thread" });
-  assert.match(prompt2, /请评审当前工作区的未提交变更/);
 });
