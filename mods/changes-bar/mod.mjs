@@ -28,20 +28,38 @@ export function computeTurnDelta(baseline, current) {
 /** 存储里最多保留的回合增量条数；超过后按写入时间淘汰最旧。 */
 const TURN_DELTA_MAX = 96;
 
-function parseNumstat(output) {
+/** 每次快照最多逐个统计的未跟踪文件数，超出部分只记录路径。 */
+const MAX_UNTRACKED_READS = 200;
+
+/** 解析 `git diff --numstat -z`：普通记录 `a\tb\tpath`；改名与 --no-index 记录 `a\tb\t` 后跟旧、新两个路径字段。 */
+export function parseNumstat(output) {
   const files = new Map();
   const fields = String(output ?? "").split("\0");
-  for (const field of fields) {
-    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(field);
+  for (let i = 0; i < fields.length; i += 1) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(fields[i]);
     if (!match) continue;
-    const path = match[3];
+    let path = match[3];
+    if (!path) {
+      path = fields[i + 2] ?? "";
+      i += 2;
+    }
+    if (!path) continue;
     files.set(path, { path, additions: Number(match[1]) || 0, deletions: Number(match[2]) || 0 });
   }
   return files;
 }
 
-function parseStatusPaths(output) {
-  return String(output ?? "").split("\0").filter(Boolean).map((entry) => entry.slice(3)).filter(Boolean);
+/** 解析 `git status --porcelain=v1 -z`：改名/复制记录后紧跟一个原路径字段，需要跳过。 */
+export function parseStatusPaths(output) {
+  const entries = String(output ?? "").split("\0");
+  const paths = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (entry.length < 4) continue;
+    paths.push(entry.slice(3));
+    if (entry[0] === "R" || entry[0] === "C") i += 1;
+  }
+  return paths;
 }
 
 function deltaFiles(baseline, current) {
@@ -76,12 +94,18 @@ export function register(on, $) {
 
   const snapshotFiles = async (scope) => {
     try {
-      const status = await $.process.exec(scope, "git", ["status", "--porcelain=v1", "-z"]);
+      const status = await $.process.exec(scope, "git", ["status", "--porcelain=v1", "-z", "-uall"]);
       const diff = await $.process.exec(scope, "git", ["diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "HEAD", "--"]);
       const files = parseNumstat(diff.stdout);
+      let untrackedReads = 0;
       for (const path of parseStatusPaths(status.stdout)) {
         if (files.has(path)) continue;
-        const untracked = await $.process.exec(scope, "git", ["diff", "--no-index", "--numstat", "/dev/null", path]);
+        if (untrackedReads >= MAX_UNTRACKED_READS) {
+          files.set(path, { path, additions: 0, deletions: 0 });
+          continue;
+        }
+        untrackedReads += 1;
+        const untracked = await $.process.exec(scope, "git", ["diff", "--no-index", "--numstat", "-z", "/dev/null", path]);
         const parsed = parseNumstat(untracked.stdout);
         const detail = parsed.get(path) ?? [...parsed.values()][0];
         if (detail) files.set(path, detail);

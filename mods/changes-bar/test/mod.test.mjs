@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import createMod from "../ui.js";
-import { computeTurnDelta } from "../mod.mjs";
+import { computeTurnDelta, parseNumstat, parseStatusPaths } from "../mod.mjs";
 
 // ---- 轻量 React：createElement 生成可遍历树；useState/useEffect 支持重渲染。 ----
 function createElement(type, props, ...children) {
@@ -173,8 +173,8 @@ test("Footer：只使用宿主 token，无硬编码颜色", () => {
   const { render } = makeModAndRenderer({ files: 1, additions: 2, deletions: 2 });
   const flat = JSON.stringify(render(threadProps));
   assert.match(flat, /var\(--surface-1\)/);
-  assert.match(flat, /var\(--success\)/);
-  assert.match(flat, /var\(--bad\)/);
+  assert.match(flat, /var\(--status-ok\)/);
+  assert.match(flat, /var\(--status-bad\)/);
   assert.match(flat, /var\(--text-primary\)/);
 });
 
@@ -202,4 +202,14 @@ test("Footer：文件过多时折叠其余文件", () => {
   const more = buttons(bar).find((b) => textOf(b).includes("显示其余 3 个文件"));
   more.props.onClick();
   assert.match(textOf(mod.node), /f10\.ts/);
+});
+
+test("parseNumstat：普通、改名与 --no-index 记录", () => {
+  const files = parseNumstat("4\t1\tsrc/a.ts\0" + "2\t2\t\0old.ts\0new.ts\0" + "3\t0\t\0/dev/null\0added.txt\0");
+  assert.deepEqual([...files.keys()], ["src/a.ts", "new.ts", "added.txt"]);
+  assert.deepEqual(files.get("added.txt"), { path: "added.txt", additions: 3, deletions: 0 });
+});
+
+test("parseStatusPaths：跳过改名记录的原路径", () => {
+  assert.deepEqual(parseStatusPaths(" M src/a.ts\0R  new.ts\0old.ts\0?? docs/x.md\0"), ["src/a.ts", "new.ts", "docs/x.md"]);
 });

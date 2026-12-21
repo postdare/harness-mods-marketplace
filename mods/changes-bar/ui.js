@@ -37,8 +37,8 @@ export default function createMod({ React, storage }) {
     title: { font: `500 calc(14px * var(--fs-scale, 1))/1.35 ${sans}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
     chevron: { display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 },
     totals: { display: "inline-flex", gap: "6px", font: `500 calc(13px * var(--fs-scale, 1))/1.3 ${sans}`, fontVariantNumeric: "tabular-nums" },
-    add: { color: "var(--success)" },
-    del: { color: "var(--bad)" },
+    add: { color: "var(--status-ok)" },
+    del: { color: "var(--status-bad)" },
     review: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "30px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface-1)", color: "var(--text-primary)", cursor: "pointer", font: `500 calc(13px * var(--fs-scale, 1))/1 ${sans}`, whiteSpace: "nowrap" },
     list: { display: "flex", flexDirection: "column", borderTop: "1px solid var(--border)", padding: "4px 0" },
     row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", minHeight: "32px", padding: "0 14px", font: `400 calc(13px * var(--fs-scale, 1))/1.35 ${sans}` },
@@ -101,7 +101,7 @@ export default function createMod({ React, storage }) {
               stats(count(file.additions), count(file.deletions), styles.rowStats));
           }),
           hidden > 0 && h("button", { type: "button", style: styles.more, onClick: () => setShowAll(true) }, `显示其余 ${hidden} 个文件`))
-        : h("div", { style: styles.empty }, `${view.files} 个文件，+${additions} −${deletions}。点击「查看变更」打开完整 diff。`)));
+        : h("div", { style: styles.empty }, "这条记录没有文件明细（由旧版本写入），点击「查看变更」打开完整 diff。")));
   }
   return { messageFooterViews: { "changes-bar": Footer } };
 }
