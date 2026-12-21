@@ -17,14 +17,17 @@ export default function createMod({ React, storage }) {
     del: { color: "var(--bad)", fontWeight: 600 },
     chevron: { color: "var(--text-secondary)", fontSize: "16px", lineHeight: 1, marginLeft: "2px" },
     review: { display: "inline-flex", alignItems: "center", gap: "6px", height: "30px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-primary)", cursor: "pointer", font: "500 calc(13px * var(--fs-scale, 1))/1 var(--font-sans, system-ui)", whiteSpace: "nowrap" },
-    details: { borderTop: "1px solid var(--border)", padding: "8px 12px 10px", display: "flex", flexDirection: "column", gap: "6px", font: "400 calc(12px * var(--fs-scale, 1))/1.35 var(--font-sans, system-ui)" },
-    file: { display: "flex", justifyContent: "space-between", gap: "16px", color: "var(--text-secondary)" },
+    details: { width: "100%", boxSizing: "border-box", borderTop: "1px solid var(--border)", padding: "8px 12px 10px", display: "flex", flexDirection: "column", gap: "6px", font: "400 calc(12px * var(--fs-scale, 1))/1.35 var(--font-sans, system-ui)" },
+    file: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", minHeight: "30px", color: "var(--text-secondary)" },
+    fileName: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 },
+    fileIcon: { color: "var(--accent)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "15px", flexShrink: 0 },
+    filePath: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
     stats: { color: "var(--text-secondary)" },
   };
 
   function Footer({ turnId, status, host }) {
     const [record, setRecord] = useState(null);
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(true);
     useEffect(() => {
       if (!turnId) return undefined;
       return storage.subscribe(`turn:${turnId}`, (entry) => setRecord(entry && entry.found ? entry.value : null), { emitInitial: true });
@@ -42,7 +45,7 @@ export default function createMod({ React, storage }) {
           h("span", null, pluralFiles(view.files)), h("span", { style: styles.add }, `+${additions}`), h("span", { style: styles.del }, `−${deletions}`)),
         h("button", { type: "button", style: { ...styles.summary, padding: "0 2px" }, onClick: () => setExpanded((v) => !v), "aria-expanded": expanded, title: expanded ? "收起变更详情" : "展开变更详情" }, h("span", { style: styles.chevron, "aria-hidden": true }, expanded ? "⌄" : "›")),
         h("button", { type: "button", style: styles.review, onClick: openDiff, title: "打开未提交变更 diff" }, "查看变更")),
-      expanded && h("div", { style: styles.details }, files.length > 0 ? files.map((file, index) => h("div", { key: index, style: styles.file }, h("span", null, file.path || file.name || "未命名文件"), h("span", null, `+${file.additions ?? 0} −${file.deletions ?? 0}`))) : h("div", { style: styles.stats }, `${view.files} 个文件，+${additions} −${deletions}。点击“查看变更”打开完整 diff。`)));
+      expanded && h("div", { style: styles.details }, files.length > 0 ? files.map((file, index) => h("div", { key: index, style: styles.file }, h("span", { style: styles.fileName }, h("span", { style: styles.fileIcon, "aria-hidden": true }, "{}"), h("span", { style: styles.filePath }, file.path || file.name || "未命名文件")), h("span", null, h("span", { style: styles.add }, `+${file.additions ?? 0}`), " ", h("span", { style: styles.del }, `−${file.deletions ?? 0}`)))) : h("div", { style: styles.stats }, `${view.files} 个文件，+${additions} −${deletions}。点击“查看变更”打开完整 diff。`)));
   }
   return { messageFooterViews: { "changes-bar": Footer } };
 }

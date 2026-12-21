@@ -176,3 +176,15 @@ test("Footer：只使用宿主 token，无硬编码颜色", () => {
   assert.match(flat, /var\(--bad\)/);
   assert.match(flat, /var\(--text-primary\)/);
 });
+
+test("Footer：展开态展示文件列表与红绿增删", () => {
+  const { render } = makeModAndRenderer({ files: 2, additions: 2, deletions: 2, fileDetails: [
+    { path: "index.css", additions: 1, deletions: 1 },
+    { path: "threads/ThreadPanel.tsx", additions: 1, deletions: 1 },
+  ] });
+  const bar = render(threadProps);
+  assert.match(textOf(bar), /index\.css/);
+  assert.match(textOf(bar), /ThreadPanel\.tsx/);
+  assert.match(textOf(bar), /\+1/);
+  assert.match(textOf(bar), /−1/);
+});
