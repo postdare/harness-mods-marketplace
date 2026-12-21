@@ -1,6 +1,6 @@
 // 变更条 UI：消息页脚版本。
-// 头部：差异图标 +「已编辑 N 个文件」+ 增删统计，右侧「查看变更」打开宿主未提交 diff。
-// 明细：每行「暗色目录/亮色文件名」+ 右对齐增删；默认展开，点击头部标题可收起。
+// 头部保持单行简洁样式：「已编辑 N 个文件 +X −Y ›/⌄」+ 右侧「查看变更」打开宿主未提交 diff；
+// 展开后在下方展示逐文件增删明细。
 
 const FILE_PREVIEW_LIMIT = 8;
 
@@ -29,34 +29,48 @@ export default function createMod({ React, storage }) {
 
   const styles = {
     wrap: { display: "flex", flexDirection: "column", width: "100%", maxWidth: "100%", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: "12px", background: "var(--surface-1)", color: "var(--text-primary)", overflow: "hidden" },
-    header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "10px 12px", background: "var(--surface-2)" },
-    toggle: { display: "flex", alignItems: "center", gap: "12px", minWidth: 0, flex: "1 1 auto", border: "none", background: "transparent", color: "inherit", padding: 0, cursor: "pointer", textAlign: "left" },
-    iconBox: { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: "36px", height: "36px", borderRadius: "9px", background: "var(--surface-0)", border: "1px solid var(--border)", color: "var(--text-primary)" },
-    titleCol: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 },
-    titleRow: { display: "inline-flex", alignItems: "center", gap: "4px", minWidth: 0 },
+    bar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", minHeight: "42px", padding: "6px 10px 6px 14px", background: "var(--surface-1)" },
+    toggle: { display: "inline-flex", alignItems: "center", gap: "8px", minWidth: 0, flex: "1 1 auto", border: "none", background: "transparent", color: "inherit", padding: 0, cursor: "pointer", textAlign: "left" },
     title: { font: `500 calc(14px * var(--fs-scale, 1))/1.35 ${sans}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
     chevron: { display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 },
     totals: { display: "inline-flex", gap: "6px", font: `500 calc(13px * var(--fs-scale, 1))/1.3 ${sans}`, fontVariantNumeric: "tabular-nums" },
     add: { color: "var(--status-ok)" },
     del: { color: "var(--status-bad)" },
-    review: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "30px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface-1)", color: "var(--text-primary)", cursor: "pointer", font: `500 calc(13px * var(--fs-scale, 1))/1 ${sans}`, whiteSpace: "nowrap" },
+    review: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "30px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-primary)", cursor: "pointer", font: `500 calc(13px * var(--fs-scale, 1))/1 ${sans}`, whiteSpace: "nowrap" },
     list: { display: "flex", flexDirection: "column", borderTop: "1px solid var(--border)", padding: "4px 0" },
-    row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", minHeight: "32px", padding: "0 14px", font: `400 calc(13px * var(--fs-scale, 1))/1.35 ${sans}` },
+    row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", width: "100%", minHeight: "32px", padding: "0 14px", border: "none", background: "transparent", color: "inherit", cursor: "pointer", textAlign: "left", font: `400 calc(13px * var(--fs-scale, 1))/1.35 ${sans}` },
+    fileLeft: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0, overflow: "hidden" },
+    fileIcon: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "16px", height: "16px", flexShrink: 0, color: "var(--text-muted)", font: `700 10px/1 ${sans}`, letterSpacing: "-0.03em" },
     path: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", direction: "ltr" },
     dir: { color: "var(--text-muted)" },
     name: { color: "var(--text-primary)" },
     rowStats: { display: "inline-flex", gap: "6px", flexShrink: 0, fontVariantNumeric: "tabular-nums" },
     more: { alignSelf: "flex-start", margin: "2px 14px 4px", padding: 0, border: "none", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", font: `400 calc(12px * var(--fs-scale, 1))/1.6 ${sans}` },
-    empty: { padding: "8px 14px", color: "var(--text-secondary)", font: `400 calc(12px * var(--fs-scale, 1))/1.5 ${sans}` },
   };
-
-  function diffIcon() {
-    return h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
-      h("rect", { x: 4, y: 3, width: 16, height: 18, rx: 3 }), h("path", { d: "M12 7.5v5M9.5 10h5M9.5 16h5" }));
-  }
 
   function chevronIcon(expanded) {
     return h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: expanded ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6" }));
+  }
+
+  function fileIcon(name) {
+    const ext = name.toLowerCase().slice(name.lastIndexOf(".") + 1);
+    if (ext === "tsx" || ext === "jsx") {
+      return h("span", { style: { ...styles.fileIcon, color: "var(--accent)" }, "aria-hidden": true },
+        h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+          h("circle", { cx: 12, cy: 12, r: 1.4, fill: "currentColor", stroke: "none" }),
+          h("ellipse", { cx: 12, cy: 12, rx: 9.5, ry: 3.8 }),
+          h("ellipse", { cx: 12, cy: 12, rx: 9.5, ry: 3.8, transform: "rotate(60 12 12)" }),
+          h("ellipse", { cx: 12, cy: 12, rx: 9.5, ry: 3.8, transform: "rotate(120 12 12)" })));
+    }
+    if (ext === "ts" || ext === "mts" || ext === "cts") return h("span", { style: { ...styles.fileIcon, color: "var(--accent)" }, "aria-hidden": true }, "TS");
+    if (ext === "js" || ext === "mjs" || ext === "cjs") return h("span", { style: { ...styles.fileIcon, color: "var(--status-warn)" }, "aria-hidden": true }, "JS");
+    if (ext === "json") return h("span", { style: styles.fileIcon, "aria-hidden": true }, "{}");
+    if (ext === "css" || ext === "scss" || ext === "less") return h("span", { style: { ...styles.fileIcon, color: "var(--accent)" }, "aria-hidden": true }, "#");
+    if (ext === "md") return h("span", { style: styles.fileIcon, "aria-hidden": true }, "M↓");
+    return h("span", { style: styles.fileIcon, "aria-hidden": true },
+      h("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+        h("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }),
+        h("path", { d: "M14 2v6h6" })));
   }
 
   function stats(additions, deletions, style) {
@@ -72,36 +86,34 @@ export default function createMod({ React, storage }) {
       return storage.subscribe(`turn:${turnId}`, (entry) => setRecord(entry && entry.found ? entry.value : null), { emitInitial: true });
     }, [turnId]);
     if (status !== "completed" && status !== "failed") return null;
-    const view = record && typeof record.files === "number" && record.files > 0 ? record : null;
-    if (!view) return null;
-    const additions = count(view.additions);
-    const deletions = count(view.deletions);
+    const files = record && Array.isArray(record.fileDetails) ? record.fileDetails : [];
+    if (files.length === 0) return null;
+
+    const additions = count(record.additions);
+    const deletions = count(record.deletions);
     const openDiff = () => host?.openResource?.("changes", { mode: "uncommitted" });
-    const files = Array.isArray(view.fileDetails) ? view.fileDetails : [];
-    const worktree = typeof view.worktree === "string" ? view.worktree : "";
-    const fileCount = files.length > 0 ? files.length : view.files;
+    const worktree = typeof record.worktree === "string" ? record.worktree : "";
     const visible = showAll ? files : files.slice(0, FILE_PREVIEW_LIMIT);
     const hidden = files.length - visible.length;
 
     return h("div", { "data-mod-changes-bar": turnId, style: styles.wrap },
-      h("div", { style: styles.header },
+      h("div", { style: styles.bar },
         h("button", { type: "button", style: styles.toggle, onClick: () => setExpanded((v) => !v), "aria-expanded": expanded, title: expanded ? "收起文件列表" : "展开文件列表" },
-          h("span", { style: styles.iconBox }, diffIcon()),
-          h("span", { style: styles.titleCol },
-            h("span", { style: styles.titleRow }, h("span", { style: styles.title }, `已编辑 ${fileCount} 个文件`), h("span", { style: styles.chevron }, chevronIcon(expanded))),
-            stats(additions, deletions, styles.totals))),
+          h("span", { style: styles.title }, `已编辑 ${files.length} 个文件`),
+          stats(additions, deletions, styles.totals),
+          h("span", { style: styles.chevron }, chevronIcon(expanded))),
         h("button", { type: "button", style: styles.review, onClick: openDiff, title: "打开未提交变更 diff" }, "查看变更")),
-      expanded && (files.length > 0
-        ? h("div", { style: styles.list },
-          visible.map((file, index) => {
-            const raw = file.path || file.name || "未命名文件";
-            const parts = splitPath(raw);
-            return h("div", { key: `${raw}:${index}`, style: styles.row, title: absolutePath(worktree, String(raw)) },
-              h("span", { style: styles.path }, parts.directory && h("span", { style: styles.dir }, parts.directory), h("span", { style: styles.name }, parts.name)),
-              stats(count(file.additions), count(file.deletions), styles.rowStats));
-          }),
-          hidden > 0 && h("button", { type: "button", style: styles.more, onClick: () => setShowAll(true) }, `显示其余 ${hidden} 个文件`))
-        : h("div", { style: styles.empty }, "这条记录没有文件明细（由旧版本写入），点击「查看变更」打开完整 diff。")));
+      expanded && h("div", { style: styles.list },
+        visible.map((file, index) => {
+          const raw = String(file.path || file.name || "未命名文件");
+          const parts = splitPath(raw);
+          return h("button", { key: `${raw}:${index}`, type: "button", style: styles.row, title: `${absolutePath(worktree, raw)} · 点击跳转 diff`, onClick: () => host?.openResource?.("changes", { mode: "uncommitted", path: raw }) },
+            h("span", { style: styles.fileLeft },
+              fileIcon(parts.name),
+              h("span", { style: styles.path }, parts.directory && h("span", { style: styles.dir }, parts.directory), h("span", { style: styles.name }, parts.name))),
+            stats(count(file.additions), count(file.deletions), styles.rowStats));
+        }),
+        hidden > 0 && h("button", { type: "button", style: styles.more, onClick: () => setShowAll(true) }, `显示其余 ${hidden} 个文件`)));
   }
   return { messageFooterViews: { "changes-bar": Footer } };
 }
