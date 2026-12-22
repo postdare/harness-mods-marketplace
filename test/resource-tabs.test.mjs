@@ -16,6 +16,10 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   const home = join(root, "home");
   const repo = join(root, "repo");
   for (const path of [state, home, repo]) mkdirSync(path, { recursive: true });
+  // The seam mode (HARNESS_MEMORY_DIR) skips ensureUserDataLayout(), so the
+  // project database has to be created here or the Bridge cannot open it.
+  const { createProjectDatabase } = await import("../../harness/src/repos/database.ts");
+  createProjectDatabase(join(state, "projects.sqlite"));
   const trials = [];
   const stub = createServer((req, res) => {
     let raw = "";
@@ -62,7 +66,10 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
   writeFileSync(
     join(state, "settings.json"),
     JSON.stringify({
-      version: 3,
+      // Every v3 field must be present: the host parses settings.json strictly and
+      // a missing key fails the whole document (imageDefault must be an object,
+      // so absent is not the same as null).
+      version: 3, projects: {}, imageDefault: null, fastDefault: null, maxTurns: 256, autoCompactWindow: null, lanAccess: { enabled: false, trustedClients: [] },
       revision: 0,
       defaults: { thread: choice, orchestrator: choice },
       providers: {
@@ -122,7 +129,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
       base + path,
       body === undefined
         ? {}
-        : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+        : { method: "POST", headers: { "X-Harness-Protocol": "2", "content-type": "application/json" }, body: JSON.stringify(body) },
     );
     const text = await res.text();
     assert.equal(res.ok, true, `${path} (${res.status}): ${text}`);
@@ -176,7 +183,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     assert.deepEqual((await json("/mods/reload", {})).errors, []);
   }
   await reload();
-  const initial = await json("/threads", { projectId: project.id, text: "验收开发面板", worktree: false });
+  const initial = await json("/threads", { projectId: project.id, text: "验收开发面板", workspace: { kind: "project" } });
   const { chromium } = await import("../../harness/ui/node_modules/playwright/index.mjs");
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -259,7 +266,7 @@ test("Harness resource tabs · desktop and dark mode", { timeout: 60000 }, async
     (
       await fetch(storage, {
         method: "PUT",
-        headers: { "content-type": "application/json" },
+        headers: { "X-Harness-Protocol": "2", "content-type": "application/json" },
         body: JSON.stringify({ value: other }),
       })
     ).ok,
