@@ -28,35 +28,35 @@ export default function createMod({ React, storage }) {
   const sans = "var(--font-sans, system-ui)";
 
   const styles = {
-    wrap: { display: "flex", flexDirection: "column", width: "100%", maxWidth: "100%", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: "12px", background: "var(--surface-1)", color: "var(--text-primary)", overflow: "hidden" },
-    bar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", minHeight: "42px", padding: "6px 10px 6px 14px", background: "var(--surface-1)" },
-    toggle: { display: "inline-flex", alignItems: "center", gap: "8px", minWidth: 0, flex: "1 1 auto", border: "none", background: "transparent", color: "inherit", padding: 0, cursor: "pointer", textAlign: "left" },
-    title: { font: `500 calc(14px * var(--fs-scale, 1))/1.35 ${sans}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+    wrap: { display: "flex", flexDirection: "column", width: "100%", maxWidth: "100%", boxSizing: "border-box", border: "1px solid var(--border)", borderRadius: "6px", background: "var(--surface-1)", color: "var(--text-primary)", overflow: "hidden" },
+    bar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", minHeight: "32px", padding: "4px 8px 4px 10px", background: "var(--surface-1)" },
+    toggle: { display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0, flex: "1 1 auto", border: "none", background: "transparent", color: "inherit", padding: 0, cursor: "pointer", textAlign: "left" },
+    title: { font: `500 calc(12px * var(--fs-scale, 1))/1.5 ${sans}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
     chevron: { display: "inline-flex", color: "var(--text-muted)", flexShrink: 0 },
-    totals: { display: "inline-flex", gap: "6px", font: `500 calc(13px * var(--fs-scale, 1))/1.3 ${sans}`, fontVariantNumeric: "tabular-nums" },
+    totals: { display: "inline-flex", gap: "4px", font: `500 calc(12px * var(--fs-scale, 1))/1.5 ${sans}`, fontVariantNumeric: "tabular-nums" },
     add: { color: "var(--status-ok)" },
     del: { color: "var(--status-bad)" },
-    review: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "30px", padding: "0 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-primary)", cursor: "pointer", font: `500 calc(13px * var(--fs-scale, 1))/1 ${sans}`, whiteSpace: "nowrap" },
+    review: { display: "inline-flex", alignItems: "center", flexShrink: 0, height: "24px", padding: "0 9px", borderRadius: "6px", border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-primary)", cursor: "pointer", font: `500 calc(11.5px * var(--fs-scale, 1))/1 ${sans}`, whiteSpace: "nowrap" },
     list: { display: "flex", flexDirection: "column", borderTop: "1px solid var(--border)", padding: "4px 0" },
-    row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", width: "100%", minHeight: "32px", padding: "0 14px", border: "none", background: "transparent", color: "inherit", cursor: "pointer", textAlign: "left", font: `400 calc(13px * var(--fs-scale, 1))/1.35 ${sans}` },
-    fileLeft: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0, overflow: "hidden" },
-    fileIcon: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "16px", height: "16px", flexShrink: 0, color: "var(--text-muted)", font: `700 10px/1 ${sans}`, letterSpacing: "-0.03em" },
+    row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", width: "100%", minHeight: "28px", padding: "0 10px", border: "none", background: "transparent", color: "inherit", cursor: "pointer", textAlign: "left", font: `400 calc(12px * var(--fs-scale, 1))/1.5 ${sans}` },
+    fileLeft: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0, overflow: "hidden" },
+    fileIcon: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "14px", height: "14px", flexShrink: 0, color: "var(--text-muted)", font: `700 9.5px/1 ${sans}`, letterSpacing: "-0.03em" },
     path: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", direction: "ltr" },
     dir: { color: "var(--text-muted)" },
     name: { color: "var(--text-primary)" },
-    rowStats: { display: "inline-flex", gap: "6px", flexShrink: 0, fontVariantNumeric: "tabular-nums" },
-    more: { alignSelf: "flex-start", margin: "2px 14px 4px", padding: 0, border: "none", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", font: `400 calc(12px * var(--fs-scale, 1))/1.6 ${sans}` },
+    rowStats: { display: "inline-flex", gap: "4px", flexShrink: 0, fontVariantNumeric: "tabular-nums" },
+    more: { alignSelf: "flex-start", margin: "2px 10px 4px", padding: 0, border: "none", background: "transparent", color: "var(--text-secondary)", cursor: "pointer", font: `400 calc(11.5px * var(--fs-scale, 1))/1.6 ${sans}` },
   };
 
   function chevronIcon(expanded) {
-    return h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: expanded ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6" }));
+    return h("svg", { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, h("path", { d: expanded ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6" }));
   }
 
   function fileIcon(name) {
     const ext = name.toLowerCase().slice(name.lastIndexOf(".") + 1);
     if (ext === "tsx" || ext === "jsx") {
       return h("span", { style: { ...styles.fileIcon, color: "var(--accent)" }, "aria-hidden": true },
-        h("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+        h("svg", { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
           h("circle", { cx: 12, cy: 12, r: 1.4, fill: "currentColor", stroke: "none" }),
           h("ellipse", { cx: 12, cy: 12, rx: 9.5, ry: 3.8 }),
           h("ellipse", { cx: 12, cy: 12, rx: 9.5, ry: 3.8, transform: "rotate(60 12 12)" }),
@@ -68,7 +68,7 @@ export default function createMod({ React, storage }) {
     if (ext === "css" || ext === "scss" || ext === "less") return h("span", { style: { ...styles.fileIcon, color: "var(--accent)" }, "aria-hidden": true }, "#");
     if (ext === "md") return h("span", { style: styles.fileIcon, "aria-hidden": true }, "M↓");
     return h("span", { style: styles.fileIcon, "aria-hidden": true },
-      h("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
+      h("svg", { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" },
         h("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }),
         h("path", { d: "M14 2v6h6" })));
   }
