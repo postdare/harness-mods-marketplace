@@ -36,6 +36,15 @@ function fixture() {
       p.resolve({ ok: true, text: JSON.stringify({ messages: messages || [] }) });
       return true;
     },
+    // Fail the in-flight session.wait for a session (daemon error / dropped
+    // connection), the way a real poll error ends the session's wait loop.
+    failWait: (session) => {
+      const idx = control.waitPenders.findIndex((p) => p.session === session);
+      if (idx === -1) return false;
+      const [p] = control.waitPenders.splice(idx, 1);
+      p.resolve({ ok: false, status: 404, text: JSON.stringify({ message: "Attach the session first" }) });
+      return true;
+    },
   };
   const host = {
     prompt: { section: (_, fn) => (hooks.section = fn) },
@@ -237,7 +246,7 @@ test("暂停保留待处理消息，不投递也不清空", async () => {
   await hooks["command.invoke"]({ scope, modId: "postdare/open-artifacts-bridge", commandId: "listen", argumentText: "resume" });
 });
 
-test("错误重连有退避，不刷屏 toast", async () => {
+test("错误重连有退避，断线静默", async () => {
   const realNow = Date.now;
   let now = 1000;
   Date.now = () => now;
@@ -251,14 +260,106 @@ test("错误重连有退避，不刷屏 toast", async () => {
     await hooks.poll();
     await flush();
     assert.equal(daemon.attach.length, 1);
-    assert.equal(toasts.filter((t) => t.level === "warn").length, 1);
+    // Disconnecting is silent: no warn toast, ever.
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 0);
     // Advance past the backoff: the poll re-attaches.
     now = 1000 + 5 * 1000 * 2 + 1;
     await hooks.poll();
     await flush();
     assert.equal(daemon.attach.length, 2);
-    // Same error again: no extra toast.
-    assert.equal(toasts.filter((t) => t.level === "warn").length, 1);
+    // Same error again: still no toast of any kind (never recovered).
+    assert.equal(toasts.length, 0);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("断线重连静默，恢复后恰好一条成功提示", async () => {
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const { hooks, daemon, toasts, control } = fixture();
+    await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+    await flush();
+    assert.equal(daemon.attach.length, 1);
+    assert.equal(toasts.length, 0, "首次连接不提示");
+    // Connection drops: the in-flight session.wait fails.
+    assert.equal(control.failWait("t1"), true);
+    await flush();
+    assert.equal(toasts.length, 0, "断线不发任何 toast");
+    // Backoff: the next poll must not re-attach yet, still silent.
+    await hooks.poll();
+    await flush();
+    assert.equal(daemon.attach.length, 1);
+    assert.equal(toasts.length, 0);
+    // Past the backoff: re-attach succeeds -> exactly one success toast.
+    now = 1000 + 5 * 1000 * 2 + 1;
+    await hooks.poll();
+    await flush();
+    assert.equal(daemon.attach.length, 2);
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0].level, "success");
+    assert.equal(toasts[0].scope.issueId, "t1");
+    // The poll loop's own success path must not send a second one.
+    control.releaseWait("t1", []);
+    await flush();
+    assert.equal(toasts.length, 1, "恢复提示只有一条");
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 0);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("同一会话反复断线/恢复不累积多条成功提示", async () => {
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const { hooks, daemon, toasts, control } = fixture();
+    await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+    await flush();
+    for (let cycle = 0; cycle < 3; cycle++) {
+      assert.equal(control.failWait("t1"), true, "第 " + (cycle + 1) + " 次断线");
+      await flush();
+      now += 10 * 1000 + 1;
+      await hooks.poll();
+      await flush();
+      control.releaseWait("t1", []);
+      await flush();
+    }
+    assert.equal(daemon.attach.length, 4, "每次断线后都重新 attach");
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 0);
+    assert.equal(toasts.filter((t) => t.level === "success").length, 1, "同一会话只有一条恢复提示");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("不同会话各自断线恢复，各自发一条成功提示", async () => {
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const { hooks, daemon, toasts, control } = fixture();
+    const scopeB = { ...scope, issueId: "t2", conversationId: "thread:t2" };
+    await hooks["turn.start"]({ scope, turnId: "turn1" }, () => {});
+    await hooks["turn.start"]({ scope: scopeB, turnId: "turn2" }, () => {});
+    await flush();
+    assert.equal(daemon.attach.length, 2);
+    assert.equal(toasts.length, 0);
+    assert.equal(control.failWait("t1"), true);
+    assert.equal(control.failWait("t2"), true);
+    await flush();
+    assert.equal(toasts.length, 0, "两个会话断线都不发 toast");
+    now = 1000 + 5 * 1000 * 2 + 1;
+    await hooks.poll();
+    await flush();
+    assert.equal(daemon.attach.length, 4);
+    const success = toasts.filter((t) => t.level === "success");
+    assert.equal(success.length, 2, "两个会话各自一条");
+    assert.deepEqual(success.map((t) => t.scope.issueId).sort(), ["t1", "t2"]);
+    assert.equal(toasts.filter((t) => t.level === "warn").length, 0);
   } finally {
     Date.now = realNow;
   }

@@ -100,7 +100,10 @@ export function register(on, $) {
     if (!scope?.issueId) return null;
     let s = sessions.get(scope.issueId);
     if (!s) {
-      s = { scope, attached: false, running: false, retryAt: 0, retries: 0, notified: false, lastActive: Date.now(), polling: false };
+      // wasOffline / recoveredNotified are independent on purpose: a failure on
+      // either path marks the session offline, and a success on either path may
+      // send the one recovery toast this session is allowed.
+      s = { scope, attached: false, running: false, retryAt: 0, retries: 0, wasOffline: false, recoveredNotified: false, lastActive: Date.now(), polling: false };
       sessions.set(scope.issueId, s);
     }
     return s;
@@ -201,7 +204,6 @@ export function register(on, $) {
     s.attached = true;
     s.retries = 0;
     s.retryAt = 0;
-    s.notified = false;
     s.lastActive = Date.now();
     const inbox = messagesOf({ messages: result.inbox || [] });
     if (inbox.length) {
@@ -212,11 +214,23 @@ export function register(on, $) {
     }
     // Start this session's own back-to-back wait loop (idempotent).
     ensurePollLoop(s);
+    notifyRecovered(s, scope);
+  }
+
+  // Disconnecting is silent (it is internal machinery). Only a session that had
+  // actually failed gets one success toast when it is back, and only once for
+  // the life of that session, whichever path (attach or poll) brings it back.
+  function notifyRecovered(s, scope) {
+    const shouldNotify = s.wasOffline && !s.recoveredNotified;
+    s.wasOffline = false;
+    if (!shouldNotify) return;
+    s.recoveredNotified = true;
+    $.ui.toast({ scope: scope || s.scope, level: "success", text: "作品已重新连接到在线服务" });
   }
 
   // One long-poll wait loop per attached session. A single batch wait in the
   // poll timer made an early wake stall behind the slowest session's wait and
-  // left this session without an open poll past POLL_GRACE_MS (stale -> toast).
+  // left this session without an open poll past POLL_GRACE_MS (stale -> offline).
   // The loop exits when the session is detached/cleaned up; it adds no $.clock
   // timer, so the per-Mod 16-timer cap stays reserved for sweep + status.
   function ensurePollLoop(s) {
@@ -259,18 +273,12 @@ export function register(on, $) {
     if (!s) return;
     if (s.attached) return;
     try {
+      // attach notifies on recovery itself, so both paths share one guard.
       await attach(scope);
-      if (s.notified) {
-        s.notified = false;
-        $.ui.toast({ scope, level: "success", text: "作品已连接到在线服务" });
-      }
     } catch (error) {
       s.retries += 1;
       s.retryAt = Date.now() + backoffMs(s.retries);
-      if (!s.notified) {
-        s.notified = true;
-        $.ui.toast({ scope, level: "warn", text: "作品在线服务连接失败，稍后重试" });
-      }
+      s.wasOffline = true;
       pollError = error.message;
     }
   }
@@ -463,21 +471,15 @@ export function register(on, $) {
       }
       pollError = "";
       await drainPending(s.scope);
-      if (s.notified) {
-        s.notified = false;
-        $.ui.toast({ scope: s.scope, level: "success", text: "作品已重新连接" });
-      }
+      notifyRecovered(s, s.scope);
     } catch (error) {
       // The poll ended (unknown session, network) or the connection is gone:
-      // go offline and reconnect on the backoff schedule, without toast spam.
+      // go offline and reconnect on the backoff schedule, silently.
       s.attached = false;
       s.retries += 1;
       s.retryAt = Date.now() + backoffMs(s.retries);
+      s.wasOffline = true;
       pollError = error.message;
-      if (!s.notified) {
-        s.notified = true;
-        $.ui.toast({ scope: s.scope, level: "warn", text: "作品连接已断开，重连中…" });
-      }
     }
   }
 
