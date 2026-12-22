@@ -5,7 +5,12 @@
 ## 快速使用
 
 1. 在「设置 → 扩展」加载本目录，审阅、信任并启用。选择一个项目。
-2. 按 ⌘K 或 Ctrl+K，选择「成果」右边的「待办」。在顶部输入标题，选中「新建」后回车。已存在的同名项可直接切换完成状态。点击待办或用 ↑↓ 选择后回车完成或恢复，点击行尾垃圾桶删除。需要支持 `command.palette.tab` 的宿主。
+2. 按 ⌘K 或 Ctrl+K，选择「成果」右边的「待办」。在顶部输入标题，选中「新建」后回车。
+3. 列表里每行三个动作：点前面的圆圈切换完成 / 恢复；点标题或按回车打开详情页（同一面板内整块换成详情，含完整标题、说明和状态，左上角「← 返回列表」、按 Esc 或按 ← 返回列表）；点行尾垃圾桶删除。需要支持 `command.palette.tab` 的宿主。
+
+标题里第一个全角冒号 `：` 前是标题、后面是说明，详情页按这个规则拆分显示。
+
+详情页打开时按 ← 返回列表；列表页的 ← / → 仍是宿主切换分类（带 ⇧/⌥/⌘/Ctrl 的 ← 留给文本编辑）。
 
 命令只在搜索时出现。讨论串、项目或成果同名时，用方向键选中对应动作再回车。
 
@@ -22,5 +27,5 @@
 在本仓库根目录运行，需要相邻的 Harness 源码、已构建 UI 和 Playwright Chromium。
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH="$HOME/Library/Caches/ms-playwright" bash ../harness/scripts/run-isolated-tests.sh node --test --test-concurrency=1 test/todo.browser.mjs
+PLAYWRIGHT_BROWSERS_PATH="$HOME/Library/Caches/ms-playwright" bash ../harness/scripts/run-isolated-tests.sh node --test --test-concurrency=1 test/todo.test.mjs test/todo.browser.mjs
 ```

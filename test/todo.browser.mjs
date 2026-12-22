@@ -155,10 +155,10 @@ test("Todo · command palette and project model tool", { timeout: 60000 }, async
   await palette.getByRole("button", { name: "成果", exact: true }).click();
   await search.press("ArrowRight");
   assert.equal(await tab.getAttribute("aria-pressed"), "true");
-  await search.fill("核对发票");
-  await palette.getByText("新建「核对发票」").waitFor();
+  await search.fill("核对发票：十月报销单");
+  await palette.getByText("新建「核对发票：十月报销单」").waitFor();
   await search.press("Enter");
-  const invoice = palette.getByRole("option").filter({ has: p.getByText("核对发票", { exact: true }) });
+  const invoice = palette.getByRole("option").filter({ has: p.getByText("核对发票：十月报销单", { exact: true }) });
   await invoice.getByLabel("未完成", { exact: true }).waitFor();
   await search.fill("完成周报");
   await palette.getByText("新建「完成周报」").waitFor();
@@ -166,11 +166,79 @@ test("Todo · command palette and project model tool", { timeout: 60000 }, async
   const report = palette.getByRole("option").filter({ has: p.getByText("完成周报", { exact: true }) });
   await report.getByLabel("未完成", { exact: true }).waitFor();
   await search.fill("");
-  await report.click();
+  // 点圆圈 = 切换完成（点整行是打开详情）。
+  const detail = p.getByRole("region", { name: "待办详情" });
+  await report.getByLabel("未完成", { exact: true }).click();
   await report.getByLabel("已完成", { exact: true }).waitFor();
+  assert.equal(await detail.count(), 0);
   if (process.env.HARNESS_UI_SCREENSHOTS) {
     await palette.screenshot({ path: join(process.env.HARNESS_UI_SCREENSHOTS, "todo-palette.png") });
   }
+
+  // 点标题 = 打开详情：同一面板里整块换成详情页，只有导航和内容，没有操作按钮。
+  await report.getByText("完成周报", { exact: true }).click();
+  await detail.waitFor();
+  if (process.env.HARNESS_UI_SCREENSHOTS) {
+    await p.screenshot({ path: join(process.env.HARNESS_UI_SCREENSHOTS, "todo-detail.png") });
+  }
+  assert.equal(await detail.locator("h2").textContent(), "完成周报");
+  assert.match(await detail.textContent(), /已完成/);
+  assert.equal(await detail.getByRole("button").count(), 1);
+  assert.equal(await detail.getByRole("button").getAttribute("aria-label"), "返回列表");
+  // 详情打开时，被盖住的宿主列表不可交互。
+  assert.equal(await palette.locator('[role="listbox"]').getAttribute("inert"), "");
+  // Esc = 返回列表，不关掉 ⌘K。
+  await p.keyboard.press("Escape");
+  await detail.waitFor({ state: "detached" });
+  assert.equal(await palette.isVisible(), true);
+  assert.equal(await palette.locator('[role="listbox"]').getAttribute("inert"), null);
+
+  // 返回列表后交互恢复：再点一次圆圈取消完成，再点回来。
+  await report.getByLabel("已完成", { exact: true }).click();
+  await report.getByLabel("未完成", { exact: true }).waitFor();
+  await report.getByLabel("未完成", { exact: true }).click();
+  await report.getByLabel("已完成", { exact: true }).waitFor();
+
+  // 回车 = 打开当前行详情；标题按第一个「：」切成标题与说明。
+  await search.fill("核对发票");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await detail.waitFor();
+  assert.equal(await detail.locator("h2").textContent(), "核对发票");
+  assert.match(await detail.textContent(), /说明/);
+  assert.match(await detail.textContent(), /十月报销单/);
+  await detail.getByRole("button", { name: "返回列表" }).click();
+  await detail.waitFor({ state: "detached" });
+  assert.equal(await palette.isVisible(), true);
+  await search.fill("");
+
+  // ← 在详情页 = 返回列表，与按钮 / Esc 一致；列表页的 ← 仍归宿主切类型。
+  const outcomes = palette.getByRole("button", { name: "成果", exact: true });
+  await report.getByText("完成周报", { exact: true }).click();
+  await detail.waitFor();
+  // 带修饰键的 ← 是文本编辑手势，不返回列表。
+  await p.keyboard.press("Shift+ArrowLeft");
+  await p.keyboard.press("Alt+ArrowLeft");
+  assert.equal(await detail.isVisible(), true);
+  // → 在详情页不返回列表，也不切类型。
+  await p.keyboard.press("ArrowRight");
+  assert.equal(await detail.isVisible(), true);
+  assert.equal(await tab.getAttribute("aria-pressed"), "true");
+  await p.keyboard.press("ArrowLeft");
+  await detail.waitFor({ state: "detached" });
+  assert.equal(await palette.isVisible(), true);
+  assert.equal(await palette.locator('[role="listbox"]').getAttribute("inert"), null);
+  assert.equal(await tab.getAttribute("aria-pressed"), "true");
+  // 列表页按 ←：宿主正常切到上一个类型（成果），不是无反应。
+  await p.keyboard.press("ArrowLeft");
+  await outcomes.waitFor();
+  assert.equal(await outcomes.getAttribute("aria-pressed"), "true");
+  assert.equal(await tab.getAttribute("aria-pressed"), "false");
+  assert.equal(await detail.count(), 0);
+  // 切回待办，后续断言继续。
+  await p.keyboard.press("ArrowRight");
+  assert.equal(await tab.getAttribute("aria-pressed"), "true");
+  await report.getByText("完成周报", { exact: true }).waitFor();
 
   async function query(projectId, text) {
     const result = new Promise(resolve => { receiveResult = resolve; });
@@ -194,6 +262,20 @@ test("Todo · command palette and project model tool", { timeout: 60000 }, async
   await report.getByRole("button", { name: "删除 完成周报" }).click();
   await report.waitFor({ state: "detached" });
   assert.equal(await palette.getByText("完成周报", { exact: true }).count(), 0);
-  await search.press("Escape");
+
+  // 详情打开时点遮罩关掉 ⌘K，详情区跟着消失，不留孤儿节点。
+  await search.fill("核对发票");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await detail.waitFor();
+  await p.locator('div:has(> [data-command-palette="true"]) > .cds-drawer-mask').click({ position: { x: 10, y: 10 } });
+  await detail.waitFor({ state: "detached" });
+  await palette.waitFor({ state: "detached" });
+
+  // 列表态按 Esc 仍由宿主关掉整个 ⌘K（Mod 不拦）。
+  await p.keyboard.press("Meta+k");
+  await palette.waitFor();
+  await p.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
 });

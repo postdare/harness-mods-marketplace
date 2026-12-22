@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { register } from "../mods/todo/mod.mjs";
+import { splitTitle } from "../mods/todo/ui.js";
 
 function setup(initial = []) {
   let value = initial;
@@ -56,4 +57,12 @@ test("取消确认不会写入 Todo", async () => {
   const result = await fixture.tools.find((tool) => tool.id === "delete_todo").execute({ title: "保留这条" }, { scope });
   assert.deepEqual(result, { cancelled: true });
   assert.deepEqual(fixture.value, original);
+});
+
+test("Todo 详情页把标题按第一个全角冒号拆成标题与说明", () => {
+  assert.deepEqual(splitTitle("核对发票：十月报销单"), { title: "核对发票", detail: "十月报销单" });
+  assert.deepEqual(splitTitle("完成周报"), { title: "完成周报", detail: "" });
+  assert.deepEqual(splitTitle("红包发放失败 63 次：余额不足：tenant 129896"), { title: "红包发放失败 63 次", detail: "余额不足：tenant 129896" });
+  assert.deepEqual(splitTitle("：没有标题"), { title: "：没有标题", detail: "" });
+  assert.deepEqual(splitTitle(""), { title: "", detail: "" });
 });
