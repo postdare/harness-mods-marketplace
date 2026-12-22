@@ -6,8 +6,6 @@
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
-    "tool.result",
-    "host.read",
     "storage"
   ],
   "contributes": {

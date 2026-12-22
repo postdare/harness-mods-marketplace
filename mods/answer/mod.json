@@ -4,12 +4,9 @@
   "version": "1.0.0",
   "bridge": "mod.mjs",
   "permissions": [
-    "command.invoke",
-    "session.read",
-    "model.complete",
-    "ask",
-    "threads.write",
-    "ui.toast"
+    "session",
+    "network",
+    "ui"
   ],
   "contributes": {
     "commands": [

@@ -2,7 +2,17 @@
   "id": "postdare/git-capsule",
   "name": "Git 胶囊",
   "version": "3.0.0",
-  "contributes": { "composer.status": [{ "id": "branch", "align": "end", "order": 100 }] },
+  "contributes": {
+    "composer.status": [
+      {
+        "id": "branch",
+        "align": "end",
+        "order": 100
+      }
+    ]
+  },
   "ui": "ui.js",
-  "permissions": ["workspace.git"]
+  "permissions": [
+    "workspace"
+  ]
 }

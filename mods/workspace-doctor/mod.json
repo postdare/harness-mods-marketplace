@@ -4,11 +4,10 @@
   "version": "1.0.0",
   "bridge": "mod.mjs",
   "permissions": [
-    "command.invoke",
     "process",
-    "session.read",
-    "workspace.read",
-    "ui.toast"
+    "session",
+    "workspace",
+    "ui"
   ],
   "contributes": {
     "commands": [

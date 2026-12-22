@@ -3,13 +3,7 @@
   "name": "改后必验门禁",
   "version": "1.1.0",
   "permissions": [
-    "tool.result",
-    "turn.beforeStop",
-    "turn.settled",
-    "command.invoke",
-    "ui.status",
-    "ui.panel",
-    "ui.toast"
+    "ui"
   ],
   "contributes": {
     "commands": [

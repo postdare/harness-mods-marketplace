@@ -7,7 +7,7 @@
   "permissions": [
     "storage",
     "tools",
-    "ask"
+    "ui"
   ],
   "contributes": {
     "command.palette.tab": [

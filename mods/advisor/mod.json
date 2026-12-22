@@ -5,19 +5,11 @@
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
-    "turn.beforeStop",
-    "turn.settled",
-    "prompt.before",
-    "tool.result",
-    "command.invoke",
     "storage",
-    "clock",
-    "model.complete",
-    "session.read",
-    "session.write",
-    "workspace.read",
-    "ui.toast",
-    "ui.annotate"
+    "network",
+    "session",
+    "workspace",
+    "ui"
   ],
   "contributes": {
     "commands": [

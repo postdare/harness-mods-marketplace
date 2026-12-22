@@ -5,19 +5,11 @@
   "bridge": "mod.mjs",
   "ui": "ui.js",
   "permissions": [
-    "turn.start",
-    "tool.result",
-    "command.invoke",
     "process",
-    "clock",
     "network",
     "storage",
-    "host.read",
-    "ui.toast",
-    "prompt.section",
-    "ui.signal",
-    "turn.settled",
-    "turn.failed"
+    "ui",
+    "prompt"
   ],
   "contributes": {
     "resource.tab": [
